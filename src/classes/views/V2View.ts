@@ -189,7 +189,7 @@ class V2View<S = Record<string, any>> {
   /**
    * Builds a scoped `customId` belonging to this view (`<prefix>:<action>` or `<prefix>:<action>:<extra>`).
    */
-  id(action: string, ...extra?: Array<string | number>): string {
+  id(action: string, ...extra: Array<string | number>): string {
     const base = `${this.#idPrefix}:${action}`;
     const rest = extra.filter((part: any) => part !== undefined && part !== null && part !== "");
     return rest.length > 0 ? `${base}:${rest.join(":")}` : base;
@@ -198,7 +198,7 @@ class V2View<S = Record<string, any>> {
   /**
    * Alias of `id(action, ...extra)`.
    */
-  scopedId(action: string, ...extra?: Array<string | number>): string {
+  scopedId(action: string, ...extra: Array<string | number>): string {
     return this.id(action, ...extra);
   }
 

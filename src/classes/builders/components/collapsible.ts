@@ -78,7 +78,7 @@ class V2CollapsibleItemBuilder {
     return this;
   }
 
-  addComponents(...components?: any[]): this {
+  addComponents(...components: any[]): this {
     for (const comp of components.flat()) {
       if (!comp) continue;
       if (typeof comp === "string") {

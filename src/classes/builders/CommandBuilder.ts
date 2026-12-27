@@ -39,7 +39,7 @@ function validatePermissionList(permissions: any) {
 
 function normalizeLocaleMap(map: any, maxLength: any) {
   if (!map || typeof map !== "object" || Array.isArray(map)) return undefined;
-  const out = {};
+  const out: Record<string, string> = {};
   let hasEntries = false;
   for (const [locale, raw] of Object.entries(map)) {
     if (typeof raw !== "string") continue;
@@ -115,7 +115,7 @@ class CommandBuilder {
     return this;
   }
 
-  setAliases(...aliases?: string[]): CommandBuilder {
+  setAliases(...aliases: string[]): CommandBuilder {
     this.aliases = aliases;
     return this;
   }
@@ -135,17 +135,17 @@ class CommandBuilder {
     return this;
   }
 
-  setGuards(...guards?: Array<(ctx: any) => boolean | Promise<boolean>>): CommandBuilder {
+  setGuards(...guards: Array<(ctx: any) => boolean | Promise<boolean>>): CommandBuilder {
     this.guards = guards;
     return this;
   }
 
-  setUserPermissions(...permissions?: string[]): CommandBuilder {
+  setUserPermissions(...permissions: string[]): CommandBuilder {
     this.userPermissions = permissionArrayPredicate.parse(permissions);
     return this;
   }
 
-  setBotPermissions(...permissions?: string[]): CommandBuilder {
+  setBotPermissions(...permissions: string[]): CommandBuilder {
     this.botPermissions = permissionArrayPredicate.parse(permissions);
     return this;
   }
@@ -155,12 +155,12 @@ class CommandBuilder {
     return this;
   }
 
-  setIntegrationTypes(...types?: Array<ApplicationIntegrationType | number | Array<ApplicationIntegrationType | number>>): CommandBuilder {
+  setIntegrationTypes(...types: Array<ApplicationIntegrationType | number | Array<ApplicationIntegrationType | number>>): CommandBuilder {
     this.integrationTypes = types.flat();
     return this;
   }
 
-  setContexts(...contexts?: Array<InteractionContextType | number | Array<InteractionContextType | number>>): CommandBuilder {
+  setContexts(...contexts: Array<InteractionContextType | number | Array<InteractionContextType | number>>): CommandBuilder {
     this.contexts = contexts.flat();
     return this;
   }
@@ -175,7 +175,7 @@ class CommandBuilder {
     return this;
   }
 
-  toJSON(): { name: string; description: string; default_member_permissions: string | null | undefined; dm_permission: boolean | undefined; name_localizations?: LocalizationMap; description_localizations?: LocalizationMap; integration_types?: Array<ApplicationIntegrationType | number>; contexts?: Array<InteractionContextType | number>; } {
+  toJSON(): { name: string; description: string; default_member_permissions?: string | null; dm_permission?: boolean; name_localizations?: LocalizationMap; description_localizations?: LocalizationMap; integration_types?: Array<ApplicationIntegrationType | number>; contexts?: Array<InteractionContextType | number>; } {
     const defaultMemberPermissions =
       this.defaultMemberPermissions !== undefined
         ? validateDefaultMemberPermissions(this.defaultMemberPermissions)

@@ -12,7 +12,7 @@ function isGuild(ctx: Context): boolean {
   return true;
 }
 
-function isInChannelType(...types?: ChannelType[]): (ctx: Context) => boolean {
+function isInChannelType(...types: ChannelType[]): (ctx: Context) => boolean {
   return function (ctx: any) {
     if (ctx.channel && types.includes(ctx.channel.type)) return true;
     throw new Errors.NotInChannelType(ctx, types, ctx.channel);
@@ -32,28 +32,28 @@ function isOwner(ctx: Context): boolean {
   throw new Errors.NotOwner(ctx);
 }
 
-function hasAnyBotPerms(...permissions?: PermissionsString[]): (ctx: Context) => boolean {
+function hasAnyBotPerms(...permissions: PermissionsString[]): (ctx: Context) => boolean {
   return function (ctx: any) {
     if (permissions.some((permission: any) => ctx.guild?.members.me?.permissions.has(permission))) return true;
     throw new Errors.MissingBotPermission(ctx, permissions);
   };
 }
 
-function hasBotPerms(...permissions?: PermissionsString[]): (ctx: Context) => boolean {
+function hasBotPerms(...permissions: PermissionsString[]): (ctx: Context) => boolean {
   return function (ctx: any) {
     if (permissions.every((permission: any) => ctx.guild?.members.me?.permissions.has(permission))) return true;
     throw new Errors.MissingBotPermission(ctx, permissions);
   };
 }
 
-function hasAnyPerms(...permissions?: PermissionsString[]): (ctx: Context) => boolean {
+function hasAnyPerms(...permissions: PermissionsString[]): (ctx: Context) => boolean {
   return function (ctx: any) {
     if (permissions.some((permission: any) => ctx.member?.permissions?.has?.(permission))) return true;
     throw new Errors.MissingPermission(ctx, permissions);
   };
 }
 
-function hasPerms(...permissions?: PermissionsString[]): (ctx: Context) => boolean {
+function hasPerms(...permissions: PermissionsString[]): (ctx: Context) => boolean {
   return function (ctx: any) {
     if (permissions.every((permission: any) => ctx.member?.permissions?.has?.(permission))) return true;
     throw new Errors.MissingPermission(ctx, permissions);

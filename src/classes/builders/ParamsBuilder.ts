@@ -88,7 +88,7 @@ const INTERNAL_RUNTIME_KEYS = new Set([
 function normalizeChoices(choices: any) {
   if (!Array.isArray(choices)) return undefined;
   return choices.map((choice: any) => {
-    const out = {
+    const out: { name: string; value: any; name_localizations?: Record<string, string> } = {
       name: String(choice.name),
       value: choice.value,
     };
@@ -208,7 +208,7 @@ class ParamsBuilder {
    */
   toJSON(): Record<string, any>[] {
     return this.params.map((param: any) => {
-      const json = {};
+      const json: Record<string, any> = {};
       for (const [key, val] of Object.entries(param)) {
         if (INTERNAL_RUNTIME_KEYS.has(key) || val === undefined) continue;
         json[key] = val;

@@ -75,17 +75,17 @@ class GroupBuilder {
     return this;
   }
 
-  setGuards(...guards?: Array<(ctx: any) => boolean | Promise<boolean>>): GroupBuilder {
+  setGuards(...guards: Array<(ctx: any) => boolean | Promise<boolean>>): GroupBuilder {
     this.guards = guards;
     return this;
   }
 
-  setUserPermissions(...permissions?: string[]): GroupBuilder {
+  setUserPermissions(...permissions: string[]): GroupBuilder {
     this.userPermissions = CommandBuilder_js_1.validatePermissionList(permissions);
     return this;
   }
 
-  setBotPermissions(...permissions?: string[]): GroupBuilder {
+  setBotPermissions(...permissions: string[]): GroupBuilder {
     this.botPermissions = CommandBuilder_js_1.validatePermissionList(permissions);
     return this;
   }
@@ -100,12 +100,12 @@ class GroupBuilder {
     return this;
   }
 
-  setIntegrationTypes(...types?: Array<ApplicationIntegrationType | number | Array<ApplicationIntegrationType | number>>): GroupBuilder {
+  setIntegrationTypes(...types: Array<ApplicationIntegrationType | number | Array<ApplicationIntegrationType | number>>): GroupBuilder {
     this.integrationTypes = types.flat();
     return this;
   }
 
-  setContexts(...contexts?: Array<InteractionContextType | number | Array<InteractionContextType | number>>): GroupBuilder {
+  setContexts(...contexts: Array<InteractionContextType | number | Array<InteractionContextType | number>>): GroupBuilder {
     this.contexts = contexts.flat();
     return this;
   }
@@ -120,7 +120,7 @@ class GroupBuilder {
     return this;
   }
 
-  toJSON(): { name: string; description: string; options: any[]; default_member_permissions: string | null | undefined; dm_permission: boolean | undefined; name_localizations?: LocalizationMap; description_localizations?: LocalizationMap; integration_types?: Array<ApplicationIntegrationType | number>; contexts?: Array<InteractionContextType | number>; } {
+  toJSON(): { name: string; description: string; options: any[]; default_member_permissions?: string | null; dm_permission?: boolean; name_localizations?: LocalizationMap; description_localizations?: LocalizationMap; integration_types?: Array<ApplicationIntegrationType | number>; contexts?: Array<InteractionContextType | number>; } {
     const defaultMemberPermissions =
       this.defaultMemberPermissions !== undefined
         ? CommandBuilder_js_1.validateDefaultMemberPermissions(this.defaultMemberPermissions)

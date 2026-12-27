@@ -304,7 +304,7 @@ class V2OverflowMenuGroupBuilder {
     return this;
   }
 
-  addComponents(...components?: Array<V2MenuActionItemBuilder | V2MenuActionItemOptions | false | null | undefined | Array<V2MenuActionItemBuilder | V2MenuActionItemOptions | false | null | undefined>>): this {
+  addComponents(...components: Array<V2MenuActionItemBuilder | V2MenuActionItemOptions | false | null | undefined | Array<V2MenuActionItemBuilder | V2MenuActionItemOptions | false | null | undefined>>): this {
     const flat = components.flat();
     return this.addItems(flat);
   }
@@ -446,7 +446,7 @@ class V2OverflowMenuBuilder {
     return this;
   }
 
-  addGroups(...groups?: Array< | V2OverflowMenuGroupBuilder | V2OverflowMenuGroupOptions | ((group: V2OverflowMenuGroupBuilder) => V2OverflowMenuGroupBuilder | unknown) | false | null | undefined | Array< | V2OverflowMenuGroupBuilder | V2OverflowMenuGroupOptions | ((group: V2OverflowMenuGroupBuilder) => V2OverflowMenuGroupBuilder | unknown) | false | null | undefined > >): this {
+  addGroups(...groups: Array< | V2OverflowMenuGroupBuilder | V2OverflowMenuGroupOptions | ((group: V2OverflowMenuGroupBuilder) => V2OverflowMenuGroupBuilder | unknown) | false | null | undefined | Array< | V2OverflowMenuGroupBuilder | V2OverflowMenuGroupOptions | ((group: V2OverflowMenuGroupBuilder) => V2OverflowMenuGroupBuilder | unknown) | false | null | undefined > >): this {
     for (const group of groups.flat()) {
       if (!group) continue;
       if (typeof group === "function") {
@@ -693,7 +693,7 @@ class OverflowMenuProxy {
     return this;
   }
 
-  addGroups(...groups?: Array< | V2OverflowMenuGroupBuilder | V2OverflowMenuGroupOptions | ((group: V2OverflowMenuGroupBuilder) => V2OverflowMenuGroupBuilder | unknown) | false | null | undefined >): this {
+  addGroups(...groups: Array< | V2OverflowMenuGroupBuilder | V2OverflowMenuGroupOptions | ((group: V2OverflowMenuGroupBuilder) => V2OverflowMenuGroupBuilder | unknown) | false | null | undefined >): this {
     this.#menu.addGroups(...groups);
     return this;
   }

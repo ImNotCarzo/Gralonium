@@ -109,12 +109,12 @@ class InteractionBuilder {
     return this;
   }
 
-  setIntegrationTypes(...types?: Array<ApplicationIntegrationType | number | Array<ApplicationIntegrationType | number>>): this {
+  setIntegrationTypes(...types: Array<ApplicationIntegrationType | number | Array<ApplicationIntegrationType | number>>): this {
     this.integrationTypes = types.flat();
     return this;
   }
 
-  setContexts(...contexts?: Array<InteractionContextType | number | Array<InteractionContextType | number>>): this {
+  setContexts(...contexts: Array<InteractionContextType | number | Array<InteractionContextType | number>>): this {
     this.contexts = contexts.flat();
     return this;
   }
@@ -196,7 +196,7 @@ class InteractionBuilder {
         ? discord_js_1.ApplicationCommandType.Message
         : discord_js_1.ApplicationCommandType.ChatInput;
 
-    const payload = {
+    const payload: { name: string | undefined; type: ApplicationCommandType; description?: string; default_member_permissions?: string | null; dm_permission?: boolean; name_localizations?: LocalizationMap; description_localizations?: LocalizationMap; integration_types?: Array<ApplicationIntegrationType | number>; contexts?: Array<InteractionContextType | number>; } = {
       name: this.name,
       type: commandType,
       ...(this.defaultMemberPermissions !== undefined

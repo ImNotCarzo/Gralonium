@@ -433,7 +433,7 @@ class Context {
     return this.send(payload, { ...options, ephemeral: true });
   }
 
-  async react(...emojis?: string[]): Promise<DJS.MessageReaction | undefined> {
+  async react(...emojis: string[]): Promise<DJS.MessageReaction | undefined> {
     if (!(this.data instanceof DJS.Message)) return undefined;
 
     let lastReaction;

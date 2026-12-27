@@ -274,7 +274,7 @@ class V2PersistentRouter {
   /**
    * Builds a persistent customId prefixed with this router's namespace.
    */
-  id(action: string, ...args?: Array<string | number>): string {
+  id(action: string, ...args: Array<string | number>): string {
     const parts = [this.#namespace, String(action)];
     for (const arg of args) {
       if (arg === undefined || arg === null || arg === "") continue;
@@ -287,7 +287,7 @@ class V2PersistentRouter {
     return built;
   }
 
-  scopedId(action: string, ...args?: Array<string | number>): string {
+  scopedId(action: string, ...args: Array<string | number>): string {
     return this.id(action, ...args);
   }
 
