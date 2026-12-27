@@ -60,9 +60,9 @@ export type V2APIOverflowMenu = {
   id?: number;
   groups: V2APIOverflowMenuGroup[];
 };
-const OVERFLOW_MENU_TYPE = 25;
+const OVERFLOW_MENU_TYPE = 25 as const;
 
-const MENU_ACTION_ITEM_TYPE = 26;
+const MENU_ACTION_ITEM_TYPE = 26 as const;
 
 const OVERFLOW_FALLBACK_SELECT_PREFIX = "__ovf_sel:";
 
@@ -123,9 +123,9 @@ class V2MenuActionItemBuilder {
   emoji?: EmojiInput;
   disabled?: boolean;
 
-  constructor(options: V2MenuActionItemOptions | { toJSON(): Partial<APIMenuActionItemComponent> } = {}) {
+  constructor(options: any = {}) {
     if (options && typeof options === "object") {
-      const source = typeof options.toJSON === "function" ? options.toJSON() : options;
+      const source: any = typeof (options as any).toJSON === "function" ? (options as any).toJSON() : options;
       if (source.id !== undefined) this.id = source.id;
       if (source.label !== undefined) this.label = source.label;
       if (source.customId !== undefined || source.custom_id !== undefined) {
@@ -194,7 +194,7 @@ class V2MenuActionItemBuilder {
     }
 
     const resolvedStyle = mapMenuActionItemStyle(this.style, Boolean(this.url));
-    const payload = {
+    const payload: V2APIMenuActionItem = {
       type: MENU_ACTION_ITEM_TYPE,
       style: resolvedStyle,
     };
@@ -256,11 +256,11 @@ class V2OverflowMenuGroupBuilder {
   label?: string;
   components: V2MenuActionItemBuilder[] = [];
 
-  constructor(labelOrOptions: string | V2OverflowMenuGroupOptions | { toJSON(): Partial<APIOverflowMenuGroup> } = {}) {
+  constructor(labelOrOptions: string | any = {}) {
     if (typeof labelOrOptions === "string") {
       this.label = labelOrOptions;
     } else if (labelOrOptions && typeof labelOrOptions === "object") {
-      const source = typeof labelOrOptions.toJSON === "function" ? labelOrOptions.toJSON() : labelOrOptions;
+      const source: any = typeof (labelOrOptions as any).toJSON === "function" ? (labelOrOptions as any).toJSON() : labelOrOptions;
       this.label = source.label ?? source.title;
       const children = Array.isArray(source.components)
         ? source.components
@@ -309,8 +309,8 @@ class V2OverflowMenuGroupBuilder {
     return this.addItems(flat);
   }
 
-  addLink(labelOrConfig: string, url?: string, extra?: Partial<V2MenuActionItemOptions>): this {
-    const cfg =
+  addLink(labelOrConfig: string | V2MenuActionItemOptions | V2MenuActionItemBuilder, url?: string, extra?: Partial<V2MenuActionItemOptions>): this {
+    const cfg: any =
       typeof labelOrConfig === "string"
         ? {
             ...(extra && typeof extra === "object" ? extra : {}),
@@ -356,16 +356,16 @@ class V2OverflowMenuBuilder {
   placeholder: string = "⋯ Más acciones";
   groups: V2OverflowMenuGroupBuilder[] = [];
 
-  static from(input: V2OverflowMenuBuilder | V2OverflowMenuOptions | { toJSON(): APIOverflowMenuComponent }): V2OverflowMenuBuilder {
+  static from(input: V2OverflowMenuBuilder | any): V2OverflowMenuBuilder {
     if (input instanceof V2OverflowMenuBuilder) return input;
     if (!input) return new V2OverflowMenuBuilder();
-    const raw = typeof input.toJSON === "function" ? input.toJSON() : input;
+    const raw: any = typeof (input as any).toJSON === "function" ? (input as any).toJSON() : input;
     return new V2OverflowMenuBuilder(raw);
   }
 
-  constructor(options: V2OverflowMenuOptions | { toJSON(): Partial<APIOverflowMenuComponent> } = {}) {
+  constructor(options: any = {}) {
     if (options && typeof options === "object") {
-      const source = typeof options.toJSON === "function" ? options.toJSON() : options;
+      const source: any = typeof (options as any).toJSON === "function" ? (options as any).toJSON() : options;
       if (source.id !== undefined) {
         this.id = source.id;
       }
@@ -513,7 +513,7 @@ class V2OverflowMenuBuilder {
       forceDisabled: Boolean(this.disabled || options?.forceDisabled),
     };
 
-    const payload = {
+    const payload: V2APIOverflowMenu = {
       type: OVERFLOW_MENU_TYPE,
       groups: this.groups.map((group: any) => group.toJSON(itemOpts)),
     };
@@ -532,7 +532,7 @@ class V2OverflowMenuBuilder {
   toNativeBuilder(options: { validate?: boolean; forceDisabled?: boolean } = {}): any {
     const raw = this.toJSON(options);
     if (typeof discord_js_1.OverflowMenuBuilder === "function") {
-      return new discord_js_1.OverflowMenuBuilder(raw);
+      return new (discord_js_1 as any).OverflowMenuBuilder(raw);
     }
     return {
       ...raw,

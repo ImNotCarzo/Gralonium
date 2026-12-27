@@ -134,7 +134,7 @@ function parseSchema(schema: any, parts: any, separator: any) {
     return { ok: true, args: {} };
   }
 
-  const parsed = {};
+  const parsed: Record<string, any> = {};
   for (let i = 0; i < schema.length; i += 1) {
     const spec = normalizeSchemaField(schema[i], i);
     const isRest = spec.type === "rest";
@@ -451,7 +451,7 @@ class V2PersistentRouter {
   }
 
   async handle(rawInteraction: unknown, bot: any = null): Promise<boolean> {
-    const interaction = V2Adaptive_js_1.unwrapOverflowFallbackInteraction(rawInteraction);
+    const interaction: any = V2Adaptive_js_1.unwrapOverflowFallbackInteraction(rawInteraction);
     if (!interaction || !this.matches(interaction.customId)) {
       return false;
     }
@@ -463,7 +463,7 @@ class V2PersistentRouter {
     if (!route) return false;
 
     const clientRef = bot || interaction.client || null;
-    const ctx = {
+    const ctx: any = {
       bot: clientRef,
       client: clientRef,
       interaction,

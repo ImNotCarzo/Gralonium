@@ -42,13 +42,14 @@ class Paginator<P = any> {
   _filter = async (interaction: any) =>
     interaction.reply({ content: "This interaction isn't for you!", flags: discord_js_1.MessageFlags.Ephemeral });
   _update = async (content: any) => {
+    const msg: any = this.message;
     if (ComponentsV2Builder_js_1.ComponentsV2Builder.isBuilder(content)) {
-      return this.message.edit(content.toPayload());
+      return msg.edit(content.toPayload());
     }
     if (content && typeof content === "object" && (content.components || content.embeds || content.content !== undefined)) {
-      return this.message.edit(content);
+      return msg.edit(content);
     }
-    return this.message.edit({ content: content.toString() });
+    return msg.edit({ content: content.toString() });
   };
 
   constructor(bot: Gralonium, options: PaginatorOptions<P>) {
@@ -123,7 +124,7 @@ class Paginator<P = any> {
       previousButton.setDisabled(Boolean(options.previous.disabled));
     }
 
-    return new discord_js_1.ActionRowBuilder().addComponents(previousButton, nextButton).toJSON();
+    return new discord_js_1.ActionRowBuilder().addComponents(previousButton, nextButton).toJSON() as any;
   }
 
   async #disableMessageComponents() {

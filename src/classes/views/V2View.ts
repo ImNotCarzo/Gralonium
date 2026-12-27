@@ -99,26 +99,26 @@ function normalizeMessageTarget(target: any) {
  * third-party handling (`reject`, `allow`, `ephemeral-view`), and clean teardown (`disable`, `static`, `delete`).
  */
 class V2View<S = Record<string, any>> {
-  #idPrefix;
-  #authorId;
-  #state;
-  #cloneState;
-  #render;
-  #actions = new Map();
-  #defaultAction = null;
-  #timeout;
-  #idle;
-  #thirdPartyMode;
-  #thirdPartyMessage;
-  #onEnd;
-  #onEndHandler;
-  #renderStatic;
-  #isEphemeral;
-  #filter;
-  #collector = null;
-  #message = null;
-  #stopped = false;
-  #endHandled = false;
+  #idPrefix: any;
+  #authorId: any;
+  #state: any;
+  #cloneState: any;
+  #render: any;
+  #actions: any = new Map();
+  #defaultAction: any = null;
+  #timeout: any;
+  #idle: any;
+  #thirdPartyMode: any;
+  #thirdPartyMessage: any;
+  #onEnd: any;
+  #onEndHandler: any;
+  #renderStatic: any;
+  #isEphemeral: any;
+  #filter: any;
+  #collector: any = null;
+  #message: any = null;
+  #stopped: any = false;
+  #endHandled: any = false;
 
   constructor(options: V2ViewOptions<S> = {}) {
     this.#idPrefix = String(options.idPrefix || shortPrefix());
@@ -444,7 +444,7 @@ class V2View<S = Record<string, any>> {
         await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
           staticPayload,
           (p: any) => this.#message.edit(p),
-          { static: true, isEnded: true, ephemeral: this.#isEphemeral }
+          { static: true, isEnded: true, ephemeral: this.#isEphemeral } as any
         ).catch(() => null);
         return;
       }
@@ -520,11 +520,12 @@ class V2View<S = Record<string, any>> {
     };
     const payload = this.toPayload(payloadOpts);
 
+    const t: any = target;
     let sent;
-    if (target && typeof target.send === "function") {
+    if (t && typeof t.send === "function") {
       sent = await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
         payload,
-        (sendPayload: any) => target.send(sendPayload, sendOptions),
+        (sendPayload: any) => t.send(sendPayload, sendOptions),
         payloadOpts
       );
     } else {

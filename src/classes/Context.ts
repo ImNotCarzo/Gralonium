@@ -44,9 +44,13 @@ class Context {
   command: Command<Types.Normal> | null;
   parent: Command<Types.Group> | null = null;
   params: P.BaseParam[] | null;
-  #prefixThinkingMessage = null;
+  #prefixThinkingMessage: any = null;
   #prefixThinkingIsV2 = false;
   #deferredEphemeral = false;
+
+  #d(): any {
+    return this.data as any;
+  }
 
   constructor(bot: Gralonium, data: DJS.Message | DJS.CommandInteraction) {
     this.bot = bot;
@@ -100,11 +104,11 @@ class Context {
   }
 
   get locale(): DJS.Locale | string | null {
-    return this.data?.locale ?? null;
+    return this.#d()?.locale ?? null;
   }
 
   get guildLocale(): DJS.Locale | string | null {
-    return this.data?.guildLocale ?? this.guild?.preferredLocale ?? null;
+    return this.#d()?.guildLocale ?? this.guild?.preferredLocale ?? null;
   }
 
   static #isRateLimitError(error: any) {
@@ -271,7 +275,7 @@ class Context {
         return this.#prefixThinkingMessage;
       }
       if (options.typing !== false) {
-        await this.data.channel?.sendTyping?.().catch(() => null);
+        await this.#d().channel?.sendTyping?.().catch(() => null);
       }
       return null;
     }
@@ -294,7 +298,7 @@ class Context {
     );
 
     const deferOptions = flags ? { flags } : {};
-    return this.#sendWithOptionalRetry(() => this.data.deferReply(deferOptions));
+    return this.#sendWithOptionalRetry(() => this.#d().deferReply(deferOptions));
   }
 
   async #dispatchAdaptiveSend(payload: any, options: any, normalized: any, executorFn: any) {
@@ -346,7 +350,8 @@ class Context {
         this.#prefixThinkingIsV2 = false;
 
         const hasPoll = Boolean(normalized && typeof normalized === "object" && normalized.poll !== undefined);
-        if (thinkingWasV2 === isV2 && !hasPoll && typeof thinkingMsg.edit === "function") {
+        const thinking: any = thinkingMsg;
+        if (thinkingWasV2 === isV2 && !hasPoll && typeof thinking.edit === "function") {
           const prepareEdit = (p: any) => {
             const editData = p instanceof DJS.MessagePayload ? p : { ...p };
             if (editData && typeof editData === "object" && "reply" in editData) {
@@ -356,13 +361,13 @@ class Context {
           };
           try {
             return await this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) =>
-              thinkingMsg.edit(prepareEdit(p))
+              thinking.edit(prepareEdit(p))
             );
           } catch {
             // Fall through to sending a fresh message if placeholder can no longer be edited.
           }
-        } else if (typeof thinkingMsg.delete === "function") {
-          await thinkingMsg.delete().catch(() => null);
+        } else if (typeof thinking.delete === "function") {
+          await thinking.delete().catch(() => null);
         }
       }
 
@@ -388,11 +393,11 @@ class Context {
         }
 
         return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) =>
-          this.data.channel.send(prepareReply(p))
+          this.#d().channel.send(prepareReply(p))
         );
       }
 
-      return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.data.channel.send(p));
+      return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.#d().channel.send(p));
     }
 
     if (this.data.isAutocomplete?.()) {
@@ -405,14 +410,14 @@ class Context {
         if (this.data.deferred && !this.data.replied && typeof this.data.deleteReply === "function") {
           await this.data.deleteReply().catch(() => null);
         }
-        return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.data.followUp(p));
+        return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.#d().followUp(p));
       }
 
       if (options.followUp) {
-        return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.data.followUp(p));
+        return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.#d().followUp(p));
       }
 
-      return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.data.editReply(p));
+      return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.#d().editReply(p));
     }
 
     return this.#dispatchAdaptiveSend(payload, options, normalized, (p: any) => this.data.reply(p));
@@ -454,11 +459,11 @@ class Context {
 
     if (this.data instanceof DJS.Message) return null;
 
-    const findOption = (entries: any) => {
+    const findOption = (entries: any): any => {
       if (!Array.isArray(entries)) return null;
       for (const entry of entries) {
         if ((entry?.type === 1 || entry?.type === 2) && Array.isArray(entry.options)) {
-          const nested = findOption(entry.options);
+          const nested: any = findOption(entry.options);
           if (nested) return nested;
           continue;
         }
@@ -469,7 +474,7 @@ class Context {
       return null;
     };
 
-    const option = findOption(this.data.options?.data) ?? this.data.options?.get?.(param) ?? null;
+    const option = findOption(this.#d().options?.data) ?? this.#d().options?.get?.(param) ?? null;
     if (!option) return null;
 
     return option.attachment ?? option.member ?? option.channel ?? option.role ?? option.user ?? option.value ?? null;

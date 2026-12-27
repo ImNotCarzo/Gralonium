@@ -2,7 +2,7 @@
   "name": "gralonium",
   "description": "Modular framework built on discord.js v14 for unified Slash + Prefix commands, file-based loading, permissions, cooldowns, and a Discord Components V2 toolkit.",
   "homepage": "https://redbot.me/gralonium",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "license": "MIT",
   "author": "carzo",
   "type": "commonjs",
@@ -23,12 +23,14 @@
     }
   },
   "files": [
-    "lib/**/*"
+    "lib/**/*",
+    "CHANGELOG.md"
   ],
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "watch": "tsc -w -p tsconfig.json",
     "dev": "npm run watch",
@@ -56,8 +58,7 @@
     "discord.js": "^14.0.0"
   },
   "dependencies": {
-    "@sapphire/shapeshift": "^3.9.7",
-    "tslib": "^2.6.2"
+    "@sapphire/shapeshift": "^3.9.7"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.9",

@@ -94,7 +94,7 @@ function wrapLabel(config: any, child: any) {
   if (!labelText) {
     throw new Error("[V2ModalBuilder] Modal input components wrapped in Label (type 18) require a non-empty label (1-45 chars).");
   }
-  const wrapper = {
+  const wrapper: any = {
     type: helpers_js_1.LABEL_TYPE,
     label: helpers_js_1.clipText(labelText, 45),
     component: child,
@@ -140,7 +140,7 @@ function normalizeChoiceOptions(options: any, maxCount: any, minCount: any, cont
     if (!label || !value) {
       throw new Error(`[V2ModalBuilder] ${contextName} options require non-empty label and value.`);
     }
-    const item = { label, value };
+    const item: any = { label, value };
     if (opt.description !== undefined && opt.description !== null && String(opt.description).trim() !== "") {
       item.description = helpers_js_1.clipText(opt.description, 100);
     }
@@ -199,20 +199,20 @@ class V2ModalBuilder {
       ? content.filter((l: any) => l !== false && l !== null && l !== undefined).join("\n")
       : String(content ?? "");
     helpers_js_1.validateTextContent(text, options);
-    const node = { type: discord_js_1.ComponentType?.TextDisplay ?? 10, content: text };
+    const node: any = { type: discord_js_1.ComponentType?.TextDisplay ?? 10, content: text };
     if (options.id !== undefined && Number.isInteger(options.id) && options.id > 0) node.id = options.id;
     this.components.push(node);
     return this;
   }
 
-  addTextInput(config: V2ModalTextInputOptions = {}): this {
+  addTextInput(config: V2ModalTextInputOptions = {} as any as any): this {
     const styleRaw = config.style;
     const style =
       styleRaw === 2 || String(styleRaw || "").toLowerCase() === "paragraph"
         ? discord_js_1.TextInputStyle?.Paragraph ?? 2
         : discord_js_1.TextInputStyle?.Short ?? 1;
 
-    const child = {
+    const child: any = {
       type: discord_js_1.ComponentType?.TextInput ?? 4,
       custom_id: resolveModalCustomId(config, "txt"),
       style,
@@ -238,9 +238,9 @@ class V2ModalBuilder {
     return this;
   }
 
-  addStringSelect(config: V2ModalStringSelectOptions = {}): this {
+  addStringSelect(config: V2ModalStringSelectOptions = {} as any as any): this {
     const options = normalizeChoiceOptions(config.options, 25, 1, "StringSelect");
-    const child = {
+    const child: any = {
       type: discord_js_1.ComponentType?.StringSelect ?? 3,
       custom_id: resolveModalCustomId(config, "sel"),
       options,
@@ -258,7 +258,7 @@ class V2ModalBuilder {
   }
 
   #addEntitySelect(type: any, kind: any, config: any = {}) {
-    const child = {
+    const child: any = {
       type,
       custom_id: resolveModalCustomId(config, kind),
     };
@@ -282,23 +282,23 @@ class V2ModalBuilder {
     return this;
   }
 
-  addUserSelect(config: V2ModalEntitySelectOptions = {}): this {
-    return this.#addEntitySelect(discord_js_1.ComponentType?.UserSelect ?? 5, "user", config);
+  addUserSelect(config: V2ModalEntitySelectOptions = {} as any as any): this {
+    return this.#addEntitySelect(discord_js_1.ComponentType?.UserSelect ?? 5, "user", config as any);
   }
 
-  addRoleSelect(config: V2ModalEntitySelectOptions = {}): this {
-    return this.#addEntitySelect(discord_js_1.ComponentType?.RoleSelect ?? 6, "role", config);
+  addRoleSelect(config: V2ModalEntitySelectOptions = {} as any as any): this {
+    return this.#addEntitySelect(discord_js_1.ComponentType?.RoleSelect ?? 6, "role", config as any);
   }
 
-  addMentionableSelect(config: V2ModalEntitySelectOptions = {}): this {
-    return this.#addEntitySelect(discord_js_1.ComponentType?.MentionableSelect ?? 7, "mentionable", config);
+  addMentionableSelect(config: V2ModalEntitySelectOptions = {} as any as any): this {
+    return this.#addEntitySelect(discord_js_1.ComponentType?.MentionableSelect ?? 7, "mentionable", config as any);
   }
 
-  addChannelSelect(config: V2ModalEntitySelectOptions = {}): this {
-    return this.#addEntitySelect(discord_js_1.ComponentType?.ChannelSelect ?? 8, "channel", config);
+  addChannelSelect(config: V2ModalEntitySelectOptions = {} as any as any): this {
+    return this.#addEntitySelect(discord_js_1.ComponentType?.ChannelSelect ?? 8, "channel", config as any);
   }
 
-  addSelect(config: V2ModalAnySelectOptions = {}): this {
+  addSelect(config: V2ModalAnySelectOptions = {} as any as any): this {
     const type = String(config.type || "string").toLowerCase();
     switch (type) {
       case "user":
@@ -311,11 +311,11 @@ class V2ModalBuilder {
         return this.addChannelSelect(config);
       case "string":
       default:
-        return this.addStringSelect(config);
+        return this.addStringSelect(config as any);
     }
   }
 
-  addFileUpload(config: V2ModalFileUploadOptions = {}): this {
+  addFileUpload(config: V2ModalFileUploadOptions = {} as any as any): this {
     const minValues = config.minValues ?? config.min_values;
     const maxValues = config.maxValues ?? config.max_values;
     const fileTypes = config.fileTypes ?? config.file_types;
@@ -330,7 +330,7 @@ class V2ModalBuilder {
       throw new RangeError("[V2ModalBuilder] FileUpload fileTypes cannot exceed 10 entries.");
     }
 
-    const child = {
+    const child: any = {
       type: helpers_js_1.FILE_UPLOAD_TYPE,
       custom_id: resolveModalCustomId(config, "upload"),
     };
@@ -344,9 +344,9 @@ class V2ModalBuilder {
     return this;
   }
 
-  addRadioGroup(config: V2ModalRadioGroupOptions = {}): this {
+  addRadioGroup(config: V2ModalRadioGroupOptions = {} as any as any): this {
     const options = normalizeChoiceOptions(config.options, 10, 2, "RadioGroup").map(({ emoji, ...rest }: any) => rest);
-    const child = {
+    const child: any = {
       type: helpers_js_1.RADIO_GROUP_TYPE,
       custom_id: resolveModalCustomId(config, "radio"),
       options,
@@ -356,11 +356,11 @@ class V2ModalBuilder {
     return this;
   }
 
-  addCheckboxGroup(config: V2ModalCheckboxGroupOptions = {}): this {
+  addCheckboxGroup(config: V2ModalCheckboxGroupOptions = {} as any as any): this {
     const options = normalizeChoiceOptions(config.options, 10, 1, "CheckboxGroup").map(({ emoji, ...rest }: any) => rest);
     const minValues = config.minValues ?? config.min_values;
     const maxValues = config.maxValues ?? config.max_values;
-    const child = {
+    const child: any = {
       type: helpers_js_1.CHECKBOX_GROUP_TYPE,
       custom_id: resolveModalCustomId(config, "cbg"),
       options,
@@ -372,8 +372,8 @@ class V2ModalBuilder {
     return this;
   }
 
-  addCheckbox(config: V2ModalCheckboxOptions = {}): this {
-    const child = {
+  addCheckbox(config: V2ModalCheckboxOptions = {} as any as any): this {
+    const child: any = {
       type: helpers_js_1.CHECKBOX_TYPE,
       custom_id: resolveModalCustomId(config, "cb"),
     };
@@ -382,8 +382,8 @@ class V2ModalBuilder {
     return this;
   }
 
-  addColorPicker(config: V2ModalColorPickerOptions = {}): this {
-    const child = {
+  addColorPicker(config: V2ModalColorPickerOptions = {} as any as any): this {
+    const child: any = {
       type: helpers_js_1.COLOR_PICKER_TYPE,
       custom_id: resolveModalCustomId(config, "color"),
     };
@@ -415,7 +415,7 @@ class V2ModalBuilder {
     const json = this.toJSON();
     if (typeof discord_js_1.ModalBuilder === "function" && typeof discord_js_1.ColorPickerBuilder === "function") {
       try {
-        return new discord_js_1.ModalBuilder(json);
+        return new (discord_js_1 as any).ModalBuilder(json);
       } catch {
         return this;
       }
@@ -429,7 +429,7 @@ class V2ModalBuilder {
    * CheckboxGroup, Checkbox, and ColorPicker).
    */
   static extractFields(interaction: ModalSubmitInteraction | Record<string, any>): Record<string, any> {
-    const result = {};
+    const result: any = {};
     if (!interaction || typeof interaction !== "object") return result;
 
     const visit = (node: any) => {
@@ -459,7 +459,8 @@ class V2ModalBuilder {
       }
     };
 
-    const topComponents = interaction.components ?? interaction.data?.components ?? [];
+    const interactionData: any = interaction;
+    const topComponents = interactionData.components ?? interactionData.data?.components ?? [];
     if (Array.isArray(topComponents)) {
       for (const comp of topComponents) visit(comp);
     }

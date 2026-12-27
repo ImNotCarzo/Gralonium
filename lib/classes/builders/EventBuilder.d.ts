@@ -4,16 +4,14 @@ export interface EventDataBuilder {
     once: boolean;
     description?: string;
 }
-export declare class EventBuilder {
+declare class EventBuilder {
     name: string;
     once: boolean;
     description: string;
     constructor(options?: EventDataBuilder);
-    /**
-     * Returns the command data parsed as JSON.
-     */
     toJSON(): {
         name: string;
         description: string;
     };
 }
+export { EventBuilder };

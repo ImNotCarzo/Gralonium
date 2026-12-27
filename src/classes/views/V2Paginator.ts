@@ -255,14 +255,14 @@ class V2Paginator<T = any> {
 
     if (typeof this.#options.renderPage === "function") {
       const custom = this.#options.renderPage({
-        page: pageData,
+        page: pageData as any,
         pageIndex,
         pageNumber: pageIndex + 1,
         totalPages,
         totalItems: this.#totalItems,
         startIndex: pageIndex * this.#perPage,
         items: Array.isArray(pageData) ? pageData : undefined,
-        controls,
+        controls: controls as any,
         view,
         state,
         isEnded,
@@ -278,7 +278,7 @@ class V2Paginator<T = any> {
     if (ComponentsV2Builder.isBuilder(pageData)) {
       const basePayload = pageData.toPayload({ ephemeral: isEphemeral });
       if (this.#options.appendControlsToPrebuilt !== false && controls.length > 0) {
-        const controlsRow = new ComponentsV2Builder().outside().addButtonsRow(controls.slice(0, 5)).build()[0];
+        const controlsRow = new ComponentsV2Builder().outside().addButtonsRow(controls.slice(0, 5) as any).build()[0];
         return {
           ...basePayload,
           components: [...basePayload.components, controlsRow],
@@ -305,8 +305,8 @@ class V2Paginator<T = any> {
       totalPages,
       totalItems: this.#options.pages ? undefined : this.#totalItems,
       footer: this.#options.footer,
-      buttons: this.#options.outsideControls ? undefined : controlsSlice,
-      outsideButtons: this.#options.outsideControls ? controlsSlice : undefined,
+      buttons: (this.#options.outsideControls ? undefined : controlsSlice) as any,
+      outsideButtons: (this.#options.outsideControls ? controlsSlice : undefined) as any,
     });
   }
 

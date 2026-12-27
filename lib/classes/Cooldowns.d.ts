@@ -6,15 +6,62 @@ export declare enum Bucket {
     Guild = "GUILD",
     Channel = "CHANNEL"
 }
-export declare class Cooldowns {
+export interface CooldownEntry {
+    startedAt: number;
+    expiresAt: number;
+}
+/**
+ * Storage backend for cooldown entries. Methods may be synchronous or return a Promise,
+ * so a Redis/DB backend can be plugged in without changing Cooldowns.
+ */
+export interface CooldownStore {
+    get(key: string): CooldownEntry | undefined | null | Promise<CooldownEntry | undefined | null>;
+    set(key: string, entry: CooldownEntry): void | Promise<void>;
+    delete(key: string): void | Promise<void>;
+    sweep?(now: number): number | void | Promise<number | void>;
+    readonly size?: number;
+}
+export interface CooldownsOptions {
+    store?: CooldownStore;
+    sweepThreshold?: number;
+}
+/**
+ * Default in-memory store. Entries are lost on restart and are not shared between shards/processes.
+ */
+export declare class MemoryCooldownStore implements CooldownStore {
+    track: Collection<string, CooldownEntry>;
+    get size(): number;
+    get(key: string): CooldownEntry | undefined;
+    set(key: string, entry: CooldownEntry): void;
+    delete(key: string): void;
+    sweep(now?: number): number;
+}
+declare class Cooldowns {
+    #private;
     bot: Gralonium;
-    track: Collection<string, {
-        startedAt: number;
-        expiresAt: number;
-    }>;
-    constructor(bot: Gralonium);
-    static resolveKey(command: unknown, group?: unknown): string;
-    static resolveSource(ctx: { guild?: { id: string } | null; channel?: { id: string } | null; author: { id: string } }, bucket?: Bucket): string;
+    store: CooldownStore;
+    sweepThreshold: number;
+    constructor(bot: Gralonium, options?: CooldownsOptions);
+    /**
+     * Live in-memory collection when using the default store (kept for backwards compatibility).
+     */
+    get track(): Collection<string, CooldownEntry>;
+    static resolveKey(command: any, group?: any): string;
+    static resolveSource(ctx: {
+        guild?: {
+            id: string;
+        } | null;
+        channel?: {
+            id: string;
+        } | null;
+        author: {
+            id: string;
+        };
+    }, bucket?: Bucket): string;
+    /**
+     * Removes expired entries. Returns the number of entries cleared synchronously when the store supports it;
+     * async-only stores sweep in the background.
+     */
     sweep(now?: number): number;
     getCooldownSource(command: string, id: string, bucket: Bucket): Promise<number | undefined>;
     setCooldownSource(command: string, id: string, bucket: Bucket, time: number): Promise<void>;
@@ -26,3 +73,4 @@ export declare class Cooldowns {
         left: number;
     } | null>;
 }
+export { Cooldowns };

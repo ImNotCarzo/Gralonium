@@ -514,7 +514,7 @@ async function disableMessageComponents(message: Message | null | undefined, opt
       components.some((c: any) => isV2ComponentType(c?.type))
   );
 
-  const editPayload: { components: APIMessageComponent[]; flags?: MessageFlags } = { components };
+  const editPayload: { components: APIMessageComponent[]; flags?: any } = { components };
   if (isV2 && discord_js_1.MessageFlags?.IsComponentsV2 !== undefined) {
     editPayload.flags = discord_js_1.MessageFlags.IsComponentsV2;
   }

@@ -1,0 +1,40 @@
+import * as discord_js_1 from "discord.js";
+import type { V2BuilderState, V2ContainerEntry } from "./state.js";
+import type { TopLevelV2Component, V2BuildOptions, V2BuiltPayload, V2PayloadOptions } from "./types.js";
+export declare const HAS_NATIVE_OVERFLOW: boolean;
+export declare const HAS_NATIVE_COLLAPSIBLE: boolean;
+export declare function createContainerEntry(options?: any): V2ContainerEntry;
+export declare function addComponentToContainer(c: any, kind: any, component: any): void;
+export declare function ensureContainerAttached(state: V2BuilderState, entry: any): void;
+export declare function flushPendingRow(state: V2BuilderState): void;
+export declare function appendDirect(state: V2BuilderState, component: any, kind: any, placement?: any): void;
+export declare function appendComponent(state: V2BuilderState, component: any, kind: any): void;
+export declare function ensureActionRow(state: V2BuilderState): void;
+export declare function nodeContainsOverflow(node: any): boolean;
+export declare function hasOverflowMenu(state: V2BuilderState): boolean;
+export declare function canAnyOverflowFallback(state: V2BuilderState): boolean;
+export declare function resolveUseFallback(buildOptions?: any): boolean;
+export declare function buildMixedActionRowFallback(descriptor: any, validate?: any): any[];
+export declare function buildMixedActionRowNative(descriptor: any, validate?: any): {
+    type: discord_js_1.ComponentType;
+    components: any;
+};
+export declare function buildOverflowSectionFallback(descriptor: any, validate?: any): any[];
+export declare function buildOverflowSectionNative(descriptor: any, validate?: any): discord_js_1.APISectionComponent | {
+    type: discord_js_1.ComponentType;
+    components: any;
+    accessory: any;
+};
+export declare function wrapRaw(raw: any): any;
+export declare function createStyledContainer(entry: any): discord_js_1.ContainerBuilder;
+export declare function buildRawContainer(entry: any, components: any): {
+    components: any;
+    spoiler?: boolean | undefined;
+    accent_color?: any;
+    type: discord_js_1.ComponentType;
+};
+export declare function buildComponentsInternal(state: V2BuilderState, buildOptions?: any, includePendingRow?: any): any[];
+export declare function snapshotComponents(state: V2BuilderState): any[];
+export declare function buildComponents(state: V2BuilderState, options?: V2BuildOptions): TopLevelV2Component[];
+export declare function buildToJSON(state: V2BuilderState, options?: V2BuildOptions): Record<string, unknown>[];
+export declare function buildPayload(builder: any, state: V2BuilderState, options?: V2PayloadOptions): V2BuiltPayload;

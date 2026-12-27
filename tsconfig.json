@@ -6,7 +6,7 @@
     "strict": true,
     "declaration": true,
     "sourceMap": true,
-    "importHelpers": true,
+    "importHelpers": false,
     "outDir": "lib",
     "rootDir": "src",
     "esModuleInterop": true,

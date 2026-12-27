@@ -1,4 +1,3 @@
-import { EmbedBuilder } from "discord.js";
 import type { ColorResolvable } from "./builders/ComponentsV2Builder.js";
 import type { Context } from "./Context.js";
 import type { CommandHelpingObject, GroupHelpingObject, Plugin } from "./Loader.js";
@@ -8,6 +7,7 @@ import { CommandBuilder } from "./builders/CommandBuilder.js";
 import { ParamsBuilder } from "./builders/ParamsBuilder.js";
 import { ComponentsV2Builder } from "./builders/ComponentsV2Builder.js";
 import { V2Paginator } from "./views/V2Paginator.js";
+
 export interface HelpCommandLabels {
   welcomeTitle?: string;
   welcomeDescription?: string;
@@ -20,6 +20,21 @@ export interface HelpCommandLabels {
   commandsHeader?: string;
   footerSuffix?: string;
 }
+
+/** Map of locale code (e.g. `en`, `es`, `es-ES`) to its partial label overrides. */
+export type HelpCommandLabelsByLocale = Record<string, HelpCommandLabels>;
+
+/** Resolves labels for a locale; returning `undefined` falls back to the defaults. */
+export type HelpCommandLabelResolver = (locale: string) => HelpCommandLabels | undefined;
+
+/**
+ * Accepted shapes for `HelpCommandOptions.labels`:
+ * - a flat `HelpCommandLabels` map (legacy, applies to every locale);
+ * - a map keyed by locale (`{ en: {...}, es: {...} }`);
+ * - a resolver function `(locale) => labels`.
+ */
+export type HelpCommandLabelsInput = HelpCommandLabels | HelpCommandLabelsByLocale | HelpCommandLabelResolver;
+
 export interface HelpCommandOptions {
   useV2?: boolean;
   color?: ColorResolvable;
@@ -36,9 +51,12 @@ export interface HelpCommandOptions {
   plugins?: Plugin[];
   hiddenCommands?: string[];
   filterCommand?: (command: CommandHelpingObject, ctx: Context) => boolean;
-  labels?: HelpCommandLabels;
+  labels?: HelpCommandLabelsInput;
+  /** Locale used when the context carries no `guildLocale`/`locale`. Defaults to `"en"`. */
+  defaultLocale?: string;
 }
-const DEFAULT_LABELS = {
+
+const DEFAULT_LABELS: Required<HelpCommandLabels> = {
   welcomeTitle: "Help",
   welcomeDescription: "Welcome to my help",
   notFound: "I was unable to find something related to that!",
@@ -51,12 +69,44 @@ const DEFAULT_LABELS = {
   footerSuffix: "'s Help",
 };
 
+const LABEL_KEYS: Array<keyof HelpCommandLabels> = [
+  "welcomeTitle",
+  "welcomeDescription",
+  "notFound",
+  "usage",
+  "arguments",
+  "noArguments",
+  "subcommands",
+  "noSubcommands",
+  "commandsHeader",
+  "footerSuffix",
+];
+
+function isResolver(value: unknown): value is HelpCommandLabelResolver {
+  return typeof value === "function";
+}
+
+function isFlatLabels(value: unknown): value is HelpCommandLabels {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return LABEL_KEYS.some((key) => typeof record[key] === "string");
+}
+
+function isLocaleMap(value: unknown): value is HelpCommandLabelsByLocale {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  const entries = Object.entries(record);
+  if (entries.length === 0) return false;
+  return entries.every(([key, val]) => !(LABEL_KEYS as string[]).includes(key) && !!val && typeof val === "object");
+}
+
 /**
  * Built-in help command supporting both classic Embed mode (default for backwards compatibility)
- * and rich Components V2 mode (`useV2: true`) with optional pagination and custom labels.
+ * and rich Components V2 mode (`useV2: true`) with optional pagination and localized labels.
  */
 class HelpCommand {
   options: HelpCommandOptions;
+  /** Base labels resolved with `defaultLocale` (kept for backwards compatibility). */
   labels: Required<HelpCommandLabels>;
   data: CommandBuilder;
   plugins: Plugin[];
@@ -64,8 +114,10 @@ class HelpCommand {
 
   constructor(options: HelpCommandOptions = {}) {
     this.options = options || {};
-    this.labels = { ...DEFAULT_LABELS, ...(this.options.labels || {}) };
     this.plugins = Array.isArray(this.options.plugins) ? this.options.plugins : [];
+
+    this.defaultLocale = this.options.defaultLocale || "en";
+    this.labels = this.resolveLabelsFor(this.defaultLocale);
 
     this.data = new CommandBuilder({
       name: this.options.name || "help",
@@ -79,6 +131,61 @@ class HelpCommand {
       required: false,
       ellipsis: true,
     });
+  }
+
+  defaultLocale: string;
+
+  /** Resolves the locale that applies to a context: guildLocale, then locale, then defaultLocale. */
+  resolveLocale(ctx: Partial<Context> | null | undefined): string {
+    const guildLocale = (ctx as any)?.guildLocale;
+    if (typeof guildLocale === "string" && guildLocale) return guildLocale;
+    const locale = (ctx as any)?.locale;
+    if (typeof locale === "string" && locale) return locale;
+    return this.defaultLocale;
+  }
+
+  /** Labels for the locale carried by `ctx` (with fallback to defaults). */
+  labelsFor(ctx: Partial<Context> | null | undefined): Required<HelpCommandLabels> {
+    return this.resolveLabelsFor(this.resolveLocale(ctx));
+  }
+
+  /** Internal: computes labels for an explicit locale. */
+  resolveLabelsFor(locale: string): Required<HelpCommandLabels> {
+    const input = this.options.labels;
+    let raw: HelpCommandLabels | undefined;
+
+    if (isResolver(input)) {
+      raw = input(locale);
+      if (!raw && locale !== this.defaultLocale) raw = input(this.defaultLocale);
+    } else if (isLocaleMap(input)) {
+      raw = this.#pickLocale(input, locale);
+    } else if (isFlatLabels(input)) {
+      raw = input;
+    }
+
+    return { ...DEFAULT_LABELS, ...(raw || {}) };
+  }
+
+  #pickLocale(map: HelpCommandLabelsByLocale, locale: string): HelpCommandLabels | undefined {
+    const normalized = String(locale || "");
+    const lower = normalized.toLowerCase();
+    const candidates = [
+      normalized,
+      lower,
+      lower.split(/[-_]/)[0],
+      this.defaultLocale,
+      this.defaultLocale.toLowerCase(),
+      this.defaultLocale.toLowerCase().split(/[-_]/)[0],
+      "en",
+    ];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      const exact = map[candidate];
+      if (exact) return exact;
+      const matchKey = Object.keys(map).find((key) => key.toLowerCase() === candidate);
+      if (matchKey) return map[matchKey];
+    }
+    return undefined;
   }
 
   async code(ctx: Context): Promise<void> {
@@ -108,8 +215,15 @@ class HelpCommand {
     const entries = [];
 
     for (const entry of commands) {
-      const name = entry.group ? `${entry.group.data.name} ${entry.data.name}` : entry.data.name;
-      if (hidden.has(this.c(entry.data.name)) || hidden.has(this.c(name))) continue;
+      const groupName = entry.group ? entry.group.data?.name : null;
+      const name = groupName ? `${groupName} ${entry.data.name}` : entry.data.name;
+      if (
+        hidden.has(this.c(entry.data.name)) ||
+        hidden.has(this.c(name)) ||
+        (groupName && hidden.has(this.c(groupName)))
+      ) {
+        continue;
+      }
       if (typeof this.options.filterCommand === "function" && !this.options.filterCommand(entry, ctx)) {
         continue;
       }
@@ -129,8 +243,9 @@ class HelpCommand {
   }
 
   async sendEmpty(ctx: Context): Promise<void> {
+    const labels = this.labelsFor(ctx);
     if (!this.options.useV2) {
-      await ctx.send({ embeds: [this.doEmbed(ctx).setDescription(this.labels.welcomeDescription)] });
+      await ctx.send({ embeds: [this.doEmbed(ctx).setDescription(labels.welcomeDescription)] });
       return;
     }
 
@@ -142,10 +257,10 @@ class HelpCommand {
     if (items.length === 0) {
       const card = ComponentsV2Builder.card({
         color: cardColor,
-        title: this.labels.welcomeTitle,
-        description: this.labels.welcomeDescription,
+        title: labels.welcomeTitle,
+        description: labels.welcomeDescription,
         thumbnail: ctx.bot.user?.displayAvatarURL?.(),
-        footer: `${botName}${this.labels.footerSuffix}`,
+        footer: `${botName}${labels.footerSuffix}`,
       });
       await ctx.send(card, { ephemeral: this.options.ephemeral });
       return;
@@ -155,12 +270,12 @@ class HelpCommand {
       const paginator = new V2Paginator({
         author: ctx.author,
         color: cardColor,
-        title: this.labels.welcomeTitle,
-        subtitle: this.labels.welcomeDescription,
+        title: labels.welcomeTitle,
+        subtitle: labels.welcomeDescription,
         thumbnail: ctx.bot.user?.displayAvatarURL?.(),
         items,
         perPage,
-        footer: `${botName}${this.labels.footerSuffix}`,
+        footer: `${botName}${labels.footerSuffix}`,
         thirdPartyMode: this.options.thirdPartyMode || "reject",
         closeButton: this.options.closeButton,
       });
@@ -170,29 +285,31 @@ class HelpCommand {
 
     const list = ComponentsV2Builder.list({
       color: cardColor,
-      title: this.labels.welcomeTitle,
-      subtitle: this.labels.welcomeDescription,
+      title: labels.welcomeTitle,
+      subtitle: labels.welcomeDescription,
       thumbnail: ctx.bot.user?.displayAvatarURL?.(),
       items,
-      footer: `${botName}${this.labels.footerSuffix}`,
+      footer: `${botName}${labels.footerSuffix}`,
     });
     await ctx.send(list, { ephemeral: this.options.ephemeral });
   }
 
   async sendNotFound(ctx: Context): Promise<void> {
+    const labels = this.labelsFor(ctx);
     if (!this.options.useV2) {
-      await ctx.send(this.labels.notFound);
+      await ctx.send(labels.notFound);
       return;
     }
 
     const card = ComponentsV2Builder.card({
       color: this.options.errorColor ?? "danger",
-      description: this.labels.notFound,
+      description: labels.notFound,
     });
     await ctx.send(card, { ephemeral: this.options.ephemeral ?? true });
   }
 
   async sendCommand(ctx: Context, command: CommandHelpingObject): Promise<void> {
+    const labels = this.labelsFor(ctx);
     const cmdName = command.data.aliases?.length
       ? `[${[command.data.name].concat(command.data.aliases).join("|")}]`
       : command.data.name;
@@ -219,8 +336,8 @@ class HelpCommand {
           this.doEmbed(ctx)
             .setTitle(command.data.name)
             .setDescription(command.data.description)
-            .addFields({ name: this.labels.usage, value: usageStr })
-            .addFields({ name: this.labels.arguments, value: argsDetails || this.labels.noArguments }),
+            .addFields({ name: labels.usage, value: usageStr })
+            .addFields({ name: labels.arguments, value: argsDetails || labels.noArguments }),
         ],
       });
       return;
@@ -233,15 +350,16 @@ class HelpCommand {
       subtitle: command.data.description,
       thumbnail: ctx.bot.user?.displayAvatarURL?.(),
       fields: [
-        [this.labels.usage, `\`${usageStr}\``],
-        [this.labels.arguments, argsDetails || this.labels.noArguments],
+        [labels.usage, `\`${usageStr}\``],
+        [labels.arguments, argsDetails || labels.noArguments],
       ],
-      footer: `${botName}${this.labels.footerSuffix}`,
+      footer: `${botName}${labels.footerSuffix}`,
     });
     await ctx.send(card, { ephemeral: this.options.ephemeral });
   }
 
   async sendGroup(ctx: Context, group: GroupHelpingObject): Promise<void> {
+    const labels = this.labelsFor(ctx);
     const groupTitle = group.data.aliases?.length
       ? `[${[group.data.name].concat(group.data.aliases).join("|")}] `
       : group.data.name;
@@ -254,7 +372,7 @@ class HelpCommand {
           this.doEmbed(ctx)
             .setTitle(groupTitle)
             .setDescription(group.data.description)
-            .addFields({ name: this.labels.subcommands, value: subList.length ? subList.join("\n") : this.labels.noSubcommands }),
+            .addFields({ name: labels.subcommands, value: subList.length ? subList.join("\n") : labels.noSubcommands }),
         ],
       });
       return;
@@ -266,13 +384,8 @@ class HelpCommand {
       title: `### ${groupTitle.trim()}`,
       subtitle: group.data.description,
       thumbnail: ctx.bot.user?.displayAvatarURL?.(),
-      sections: [
-        {
-          heading: this.labels.subcommands,
-          text: subList.length ? subList.join("\n") : this.labels.noSubcommands,
-        },
-      ],
-      footer: `${botName}${this.labels.footerSuffix}`,
+      fields: [[labels.subcommands, subList.length ? subList.join("\n") : labels.noSubcommands]],
+      footer: `${botName}${labels.footerSuffix}`,
     });
     await ctx.send(card, { ephemeral: this.options.ephemeral });
   }
@@ -327,12 +440,13 @@ class HelpCommand {
     return { ...matchedGroup, subcommands };
   }
 
-  doEmbed(ctx: Context): EmbedBuilder {
+  doEmbed(ctx: Context): discord_js_1.EmbedBuilder {
+    const labels = this.labelsFor(ctx);
     return new discord_js_1.EmbedBuilder()
       .setAuthor({ name: ctx.author.username, iconURL: ctx.author.displayAvatarURL() })
       .setTimestamp()
-      .setColor("Blurple")
-      .setFooter({ text: `${ctx.bot.user?.username}${this.labels.footerSuffix}`, iconURL: ctx.bot.user?.displayAvatarURL?.() });
+      .setColor((this.options.color ?? "Blurple") as discord_js_1.ColorResolvable)
+      .setFooter({ text: `${ctx.bot.user?.username}${labels.footerSuffix}`, iconURL: ctx.bot.user?.displayAvatarURL?.() });
   }
 
   c(str: string): string {

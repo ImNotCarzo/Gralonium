@@ -12,7 +12,7 @@ export interface V2CollapsibleItemOptions {
 }
 export interface V2CollapsibleOptions {
   id?: number;
-  items?: Array<V2CollapsibleItemBuilder | V2CollapsibleItemOptions | { toJSON(): Partial<APICollapsibleItem> } | false | null | undefined>;
+  items?: Array<V2CollapsibleItemBuilder | any | false | null | undefined>;
   subBuilderFactory?: () => ComponentsV2Builder;
   onFiles?: (files: any[]) => void;
 }
@@ -35,7 +35,7 @@ const MAX_COLLAPSIBLE_LABEL_LENGTH = 100;
 
 function toPlain(comp: any) {
   if (!comp || typeof comp !== "object") return comp;
-  if (typeof comp.toJSON === "function") return comp.toJSON();
+  if (typeof (comp as any).toJSON === "function") return (comp as any).toJSON();
   return comp;
 }
 
@@ -48,9 +48,9 @@ class V2CollapsibleItemBuilder {
   expanded?: boolean;
   components: any[] = [];
 
-  constructor(options: V2CollapsibleItemOptions | { toJSON(): Partial<APICollapsibleItem> } = {}) {
+  constructor(options: any = {}) {
     if (options && typeof options === "object") {
-      const source = typeof options.toJSON === "function" ? options.toJSON() : options;
+      const source: any = typeof (options as any).toJSON === "function" ? (options as any).toJSON() : options;
       if (source.label !== undefined) this.label = source.label;
       if (source.description !== undefined) this.description = source.description;
       if (source.expanded !== undefined) this.expanded = Boolean(source.expanded);
@@ -108,7 +108,7 @@ class V2CollapsibleItemBuilder {
     }
 
     const serialized = this.components.map((comp: any) => {
-      if (comp && typeof comp.toJSON === "function") {
+      if (comp && typeof (comp as any).toJSON === "function") {
         try {
           return comp.toJSON({ validate });
         } catch {
@@ -132,7 +132,7 @@ class V2CollapsibleItemBuilder {
       }
     }
 
-    const payload = {
+    const payload: any = {
       label: helpers_js_1.clipText(rawLabel || "", MAX_COLLAPSIBLE_LABEL_LENGTH),
       components: serialized,
     };
@@ -158,14 +158,14 @@ class V2CollapsibleBuilder {
   #subBuilderFactory;
   #onFiles;
 
-  static from(input: V2CollapsibleBuilder | V2CollapsibleOptions | { toJSON(): APICollapsibleComponent }, options: Omit<V2CollapsibleOptions, "items" | "id"> = {}): V2CollapsibleBuilder {
+  static from(input: V2CollapsibleBuilder | any, options: Omit<V2CollapsibleOptions, "items" | "id"> = {}): V2CollapsibleBuilder {
     if (input instanceof V2CollapsibleBuilder) return input;
     if (!input) return new V2CollapsibleBuilder(options);
-    const raw = typeof input.toJSON === "function" ? input.toJSON() : input;
+    const raw: any = typeof (input as any).toJSON === "function" ? (input as any).toJSON() : input;
     return new V2CollapsibleBuilder({ ...options, ...raw });
   }
 
-  constructor(options: V2CollapsibleOptions | { toJSON(): Partial<APICollapsibleComponent> } = {}) {
+  constructor(options: any = {}) {
     this.#subBuilderFactory = typeof options?.subBuilderFactory === "function" ? options.subBuilderFactory : null;
     this.#onFiles = typeof options?.onFiles === "function" ? options.onFiles : null;
 
@@ -194,7 +194,7 @@ class V2CollapsibleBuilder {
     return sub;
   }
 
-  addItem(labelOrConfig: string, contentOrCallback?: string | Array<string | any> | ((builder: ComponentsV2Builder) => unknown), options: { description?: string; expanded?: boolean } = {}): this {
+  addItem(labelOrConfig: any, contentOrCallback?: string | Array<string | any> | ((builder: ComponentsV2Builder) => unknown), options: { description?: string; expanded?: boolean } = {}): this {
     if (!labelOrConfig) return this;
 
     let item;
@@ -250,7 +250,7 @@ class V2CollapsibleBuilder {
     return this;
   }
 
-  addItems(items: Array<V2CollapsibleItemBuilder | V2CollapsibleItemOptions | { toJSON(): Partial<APICollapsibleItem> } | false | null | undefined>): this {
+  addItems(items: Array<V2CollapsibleItemBuilder | any | false | null | undefined>): this {
     if (!Array.isArray(items)) return this;
     for (const entry of items) {
       if (!entry) continue;
@@ -272,7 +272,7 @@ class V2CollapsibleBuilder {
       }
     }
 
-    const payload = {
+    const payload: any = {
       type: COLLAPSIBLE_TYPE,
       items: this.items.map((item: any) => item.toJSON({ validate })),
     };
@@ -292,7 +292,7 @@ class V2CollapsibleBuilder {
     const raw = this.toJSON(options);
     if (typeof discord_js_1.CollapsibleBuilder === "function") {
       try {
-        return new discord_js_1.CollapsibleBuilder(raw);
+        return new (discord_js_1 as any).CollapsibleBuilder(raw);
       } catch {
         // Fallback to raw wrapper if inner components contain unsupported experimental structures.
       }
@@ -324,12 +324,12 @@ class CollapsibleProxy {
     return this;
   }
 
-  addItem(labelOrConfig: string, contentOrCallback?: string | Array<string | any> | ((builder: ComponentsV2Builder) => unknown), options?: { description?: string; expanded?: boolean }): this {
+  addItem(labelOrConfig: any, contentOrCallback?: string | Array<string | any> | ((builder: ComponentsV2Builder) => unknown), options?: { description?: string; expanded?: boolean }): this {
     this.#collapsible.addItem(labelOrConfig, contentOrCallback, options);
     return this;
   }
 
-  addItems(items: Array<V2CollapsibleItemBuilder | V2CollapsibleItemOptions | { toJSON(): Partial<APICollapsibleItem> } | false | null | undefined>): this {
+  addItems(items: Array<V2CollapsibleItemBuilder | any | false | null | undefined>): this {
     this.#collapsible.addItems(items);
     return this;
   }

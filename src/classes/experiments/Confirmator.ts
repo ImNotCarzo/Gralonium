@@ -27,7 +27,7 @@ export type ConfirmatorButtonsOptions = {
 };
 class Confirmator {
   _author;
-  _continue = async () => null;
+  _continue: ConfirmatorProcess = async () => null as any;
   _cancel = async (interaction: any) => interaction.reply({ content: "Cancelled process.", flags: discord_js_1.MessageFlags.Ephemeral });
   _filter = async (interaction: any) =>
     interaction.reply({ content: "This interaction isn't for you!", flags: discord_js_1.MessageFlags.Ephemeral });
@@ -98,7 +98,7 @@ class Confirmator {
       if (parsed) cancelButton.setEmoji(parsed);
     }
 
-    return new discord_js_1.ActionRowBuilder().addComponents(continueButton, cancelButton).toJSON();
+    return new discord_js_1.ActionRowBuilder().addComponents(continueButton, cancelButton).toJSON() as any;
   }
 
   async #disableMessageComponents() {

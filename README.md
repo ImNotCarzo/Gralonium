@@ -26,11 +26,13 @@ See [Instalación y requisitos](https://redbot.me/gralonium#instalacion) for set
 
 ---
 
-## Features (`v0.6.1`)
+## Features (`v0.7.0`)
 
 - **Unified Slash + Prefix pipeline:** Write commands once using `CommandBuilder`, `GroupBuilder`, `ParamsBuilder`, and `Context` (`ctx`), with localization support and automatic context menu sync.
-- **Modular file-based `Loader`:** Recursively loads commands, events (`EventBuilder`), dynamic interaction matchers (`InteractionBuilder`), and stateless `V2PersistentRouter` modules.
-- **Built-in `Plugins`, `Cooldowns`, and `HelpCommand`:** Permission gates, guards, bucketed cooldowns (`Bucket.Member`, `User`, `Guild`, `Channel`), optional V2 help command, and centralized `frameworkError` events.
+- **Real `autoSync`:** When `autoSync: true`, the client syncs application commands once on `clientReady`; pass `syncGuildIDs` to scope sync to specific guilds instead of global commands.
+- **Modular file-based `Loader`:** Recursively loads `.js`, `.cjs`, and ESM `.mjs` modules — commands, events (`EventBuilder`), dynamic interaction matchers (`InteractionBuilder`), and stateless `V2PersistentRouter` modules. Directories are tracked per load path: loading an already-loaded directory fails unless `reload: true` is passed, and reloads only replace modules from that directory. TypeScript source files (`.ts`/`.mts`) are not loaded at runtime.
+- **Built-in `Plugins`, `Cooldowns`, and `HelpCommand`:** Permission gates, guards, bucketed cooldowns (`Bucket.Member`, `User`, `Guild`, `Channel`) with a pluggable `CooldownStore` (`MemoryCooldownStore` by default, or pass `cooldownStore` / `cooldownSweepThreshold` to `Gralonium`), localized help labels per locale (classic embed and V2 modes), and centralized `frameworkError` events.
+- **Safer utilities and errors:** `Utils` parses IDs and mentions with strict patterns (`/^\d{15,25}$/`, `<@!?\d+>`, `<@&\d+>`, `<#\d+>`), prefers exact name matches, and no longer sends fetches for empty queries or malformed IDs. Every `Errors` subclass sets `this.name`.
 - **Complete Discord Components V2 suite:**
   - `ComponentsV2Builder`, `V2Text`, and ready-to-use templates (`card`, `imageView`, `list`, `confirm`).
   - `Collapsible`, `OverflowMenu` (`type: 25/26`) with automatic `V2Adaptive` fallback, and `V2ModalBuilder`.
@@ -54,6 +56,9 @@ const client = new Gralonium({
   partials: [Partials.Channel],
   prefix: ".",
   autoSync: true,
+  // syncGuildIDs: ["123456789012345678"], // optional: sync to these guilds only
+  // cooldownStore: new MemoryCooldownStore(), // optional: custom CooldownStore
+  // cooldownSweepThreshold: 500,             // optional: sweep expired entries at this size
   bindProcessHandlers: true,
   retryOnRateLimit: true,
 });
@@ -96,6 +101,37 @@ See the full step-by-step walkthrough in **[Tu primer bot completo](https://redb
 
 ---
 
+## Key client options (`v0.7`)
+
+| Option | Type | Notes |
+| --- | --- | --- |
+| `intents` | `GatewayIntentBits[]` | Required by discord.js. |
+| `prefix` | `string \| string[] \| (ctx) => string \| string[]` | Required framework prefix(es). |
+| `autoSync` | `boolean` | When `true`, runs `sync()` once on `clientReady`; errors go to `frameworkError`. |
+| `syncGuildIDs` | `Snowflake[]` | Guild IDs used by `autoSync` / `sync(guildIDs)`; omit for global sync. |
+| `cooldownStore` | `CooldownStore` | Injectable cooldown backend; defaults to in-memory `MemoryCooldownStore`. |
+| `cooldownSweepThreshold` | `number` | Sweep expired entries once the store reaches this size (default `500`). |
+| `helpCommand` / `helpCommandOptions` | `typeof HelpCommand` / `HelpCommandOptions` | Enables the built-in help command; labels accept a flat map, locale map, or resolver. |
+| `guildOnly` | `boolean` | Defaults to `true`. |
+| `bindProcessHandlers` | `boolean` | Defaults to `true`; binds `uncaughtException`/`unhandledRejection` to `frameworkError`. |
+| `retryOnRateLimit` | `boolean` | Enables bounded retries for `429` responses in `Context#send()`. |
+| `debug` | `boolean` | Emits debug details through the `debug` event. |
+| `defaultLocale` / `localizeCommand` | `string` / `CommandLocalizer` | Localization for application command payloads. |
+
+---
+
+## Loader modules and ESM (`.mjs`)
+
+The `Loader` recursively scans the directory passed to `client.load(dir)` and loads only `.js`, `.cjs`, and `.mjs` files. `.ts`, `.mts`, `.d.ts`, and `.json` files are ignored at runtime — compile TypeScript to JavaScript before loading.
+
+- **CommonJS** modules use `exports.data = { data: new CommandBuilder(...), code: async (ctx) => {} }` (or an array of modules).
+- **ESM** modules use `export const data = { data: new CommandBuilder(...), code: async (ctx) => {} }` and are imported with dynamic `import()`. During `reload: true`, a cache-busting query re-imports the file.
+- Loading the same directory again without `reload: true` throws (`Directory already loaded…`); passing `reload: true` unloads and re-imports only modules from that directory.
+- Duplicate module signatures (e.g. two files registering the same command name) throw `Duplicate module detected for …`.
+- Plain event modules exporting `{ name, once?, code }` are normalized into `EventBuilder`-style events.
+
+---
+
 ## Guide Index
 
 Jump straight to any section in the [official documentation](https://redbot.me/gralonium):
@@ -123,6 +159,21 @@ Jump straight to any section in the [official documentation](https://redbot.me/g
 
 ## Migration Notes & Breaking Changes
 
+### Upgrading from 0.6.x to 0.7.0
+
+- **Runtime module files:** The `Loader` only loads `.js`, `.cjs`, and `.mjs` files. `.ts`/`.mts` files are no longer executed at runtime; compile TypeScript to JavaScript first.
+- **Loader directory tracking:** Loading the same directory twice without `reload: true` now throws. Pass `reload: true` to reload a directory (only that directory's modules are replaced).
+- **Duplicate module detection:** Modules are identified by stable signatures (command/group/event/interaction names, router namespaces, or file path for events) instead of random IDs, so duplicates are rejected deterministically.
+- **`autoSync`:** Previously a no-op flag; now it actually calls `sync()` on `clientReady`. Use `syncGuildIDs` to sync to specific guilds.
+- **`HelpCommand` labels:** `labels` still accepts a flat label object, and now also accepts a locale map (`{ en: {...}, es: {...} }`) or a resolver function `(locale) => labels`. `doEmbed()` now honors `options.color` instead of forcing blurple. V2 group cards render the `subcommands` label.
+- **`Utils` parsing:** ID and mention parsing is strict; malformed or empty inputs return `null`/no match instead of attempting a lookup. Name matching prefers exact matches.
+- **`Errors`:** All error classes now set `name` to their class name.
+- **Cooldowns:** The default in-memory storage is now `MemoryCooldownStore`, exposed as `cooldownStore` option on `Gralonium`; `Cooldowns#track` stays available as a Map-like collection for the default store.
+- **ComponentsV2Builder:** Internals were split into `lib/classes/builders/components/*` submodules; the public API and exports are unchanged.
+- **Build output:** `lib/` is compiled from `src/` with TypeScript declarations and source maps; `tslib` is no longer a runtime dependency.
+
+### General notes
+
 - Always provide `intents` and `prefix` in `new Gralonium({ ... })`.
 - Prefix parsing resolves routing first and then parses args from raw message content, preserving quotes and spacing.
 - Legacy utilities (`Paginator`, `Confirmator` from `gralonium/experiments`) require `.setMessage(sentMessage)` before `.start()`. For new UIs, prefer `V2Paginator` or `ComponentsV2Builder.confirm()`.
@@ -130,6 +181,21 @@ Jump straight to any section in the [official documentation](https://redbot.me/g
 - When sending `OverflowMenu` (`type: 25/26`), wrap sends with `V2Adaptive.send(ctx, builder)` to fall back transparently when native support is unavailable.
 
 More details: [Exports y Migración](https://redbot.me/gralonium#exports).
+
+---
+
+---
+
+## Development
+
+```bash
+npm run build         # compile src/ -> lib/ (JS + .d.ts + source maps)
+npm test              # run the Vitest suite
+npm run test:coverage # run tests with V8 coverage and thresholds
+npm run typecheck     # type-check without emitting
+```
+
+Source lives in `src/`; `lib/` is generated and must not be edited by hand. See `CHANGELOG.md` for release history.
 
 ---
 

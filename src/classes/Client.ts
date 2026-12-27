@@ -1,8 +1,8 @@
-import { Client, ClientOptions, CommandInteraction, Message, Snowflake } from "discord.js";
+import { Client, ClientOptions, CommandInteraction, Events, Message, Snowflake } from "discord.js";
 import { Context } from "./Context.js";
 import { CommandLocalizer, Loader, Plugin } from "./Loader.js";
 import { HelpCommand, HelpCommandOptions } from "./HelpCommand.js";
-import { Cooldowns } from "./Cooldowns.js";
+import { CooldownStore, Cooldowns } from "./Cooldowns.js";
 import type { V2AdaptiveConfigureOptions } from "./views/V2Adaptive.js";
 import { V2PersistentRouter, V2PersistentRouterOptions } from "./views/V2PersistentRouter.js";
 import * as discord_js_1 from "discord.js";
@@ -19,6 +19,7 @@ export interface GraloniumRestrictions {
 type MaybePromise<T> = T | Promise<T>;
 export interface GraloniumOptions extends ClientOptions {
   autoSync?: boolean;
+  syncGuildIDs?: Snowflake[];
   context?: typeof Context;
   guildOnly?: boolean;
   owners?: Snowflake[];
@@ -35,13 +36,15 @@ export interface GraloniumOptions extends ClientOptions {
   localizeCommand?: CommandLocalizer;
   beforeExecute?: (ctx: Context, command: any, options: any) => boolean | void | Promise<boolean | void>;
   afterExecute?: (ctx: Context, command: any, options: any) => void | Promise<void>;
+  cooldownStore?: CooldownStore;
+  cooldownSweepThreshold?: number;
   v2Adaptive?: V2AdaptiveConfigureOptions;
 }
 class Gralonium extends discord_js_1.Client {
   static #processHandlersBound = false;
   static #boundClients = new Set<Gralonium>();
 
-  cooldowns: Cooldowns = new Cooldowns_js_1.Cooldowns(this);
+  cooldowns: Cooldowns;
   loader: Loader = new Loader_js_1.Loader({ client: this });
   persistentRouters: Map<string, V2PersistentRouter> = new Map();
   ops: GraloniumOptions;
@@ -62,6 +65,10 @@ class Gralonium extends discord_js_1.Client {
 
     super(options);
     this.ops = options;
+    this.cooldowns = new Cooldowns_js_1.Cooldowns(this, {
+      store: this.ops.cooldownStore,
+      sweepThreshold: this.ops.cooldownSweepThreshold,
+    });
 
     if (this.ops.guildOnly === undefined) this.ops.guildOnly = true;
     if (typeof this.ops.debug !== "boolean") this.ops.debug = false;
@@ -167,6 +174,19 @@ class Gralonium extends discord_js_1.Client {
     Gralonium.#processHandlersBound = true;
   }
 
+  #registerAutoSync() {
+    if (this.ops.autoSync !== true) return;
+
+    this.once(Events.ClientReady as any, async () => {
+      try {
+        const results = await this.sync(this.ops.syncGuildIDs);
+        this.#debug(`autoSync synced ${results.length} command payload(s)`);
+      } catch (error: any) {
+        this.handleFrameworkError(error);
+      }
+    });
+  }
+
   #registerHelpCommand() {
     if (!this.ops.helpCommand) return;
 
@@ -188,6 +208,7 @@ class Gralonium extends discord_js_1.Client {
     }
 
     this.#bindCoreListeners();
+    this.#registerAutoSync();
     this.#registerHelpCommand();
 
     if (this.ops.debug) {

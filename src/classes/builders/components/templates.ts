@@ -414,7 +414,7 @@ function createList<T = unknown>(options: V2ListOptions<T> = {}): ComponentsV2Bu
  * Supports both legacy positional arguments `(confirmId, cancelId, title?, message?)`
  * and an options object `{ title, message, description, confirmId, cancelId, ... }`.
  */
-function createConfirm(confirmIdOrOptions: string, cancelId?: string, title: string = "Confirmation Required", message: string = "Are you sure you want to proceed? This action cannot be undone."): ComponentsV2Builder {
+function createConfirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?: string, title: string = "Confirmation Required", message: string = "Are you sure you want to proceed? This action cannot be undone."): ComponentsV2Builder {
   const Builder = getBuilder();
 
   if (confirmIdOrOptions && typeof confirmIdOrOptions === "object") {

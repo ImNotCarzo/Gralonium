@@ -13,6 +13,7 @@ import * as fs_1 from "fs";
 import * as path_1 from "path";
 import * as process_1 from "process";
 import * as crypto_1 from "crypto";
+import * as url_1 from "url";
 import * as Client_js_1 from "./Client.js";
 import * as CommandBuilder_js_1 from "./builders/CommandBuilder.js";
 import * as GroupBuilder_js_1 from "./builders/GroupBuilder.js";
@@ -83,8 +84,27 @@ export type CommandLocalizer = (
 ) => Record<string, any> | void | Promise<Record<string, any> | void>;
 const isValidFile = (file: any) => {
   if (file.endsWith(".d.ts")) return false;
-  return file.endsWith(".js") || file.endsWith(".mjs") || file.endsWith(".ts") || file.endsWith(".mts");
+  return file.endsWith(".js") || file.endsWith(".cjs") || file.endsWith(".mjs");
 };
+
+const dynamicImport = new Function("specifier", "return import(specifier)") as (
+  specifier: string
+) => Promise<any>;
+
+interface CollectedModule {
+  module: any;
+  file: string;
+}
+
+interface DirRecord {
+  files: string[];
+  signatures: string[];
+  eventKeys: string[];
+  routerNamespaces: string[];
+  normal: string[];
+  groups: string[];
+  interactions: { type: InteractionTypes; key: string; moduleData: any }[];
+}
 
 class Loader {
   client: Gralonium;
@@ -92,9 +112,12 @@ class Loader {
   interactions: Record<InteractionTypes, Collection<string, ModuleData<InteractionBuilder>>>;
   globalPlugins: Plugin[];
   rest: REST;
-  #eventHandlers;
-  #loadedSignature;
-  #loadedRouterNamespaces;
+  interactionMatchers: Map<string, any[]>;
+  localizer: CommandLocalizer | null;
+  #eventHandlers: Map<string, { eventName: string; handler: (...args: any[]) => any }>;
+  #loadedSignature: Set<string>;
+  #loadedRouterNamespaces: Set<string>;
+  #dirRecords: Map<string, DirRecord>;
 
   constructor(options: LoaderOptions) {
     if (!(options?.client instanceof Client_js_1.Gralonium)) {
@@ -125,6 +148,7 @@ class Loader {
     this.#eventHandlers = new Map();
     this.#loadedSignature = new Set();
     this.#loadedRouterNamespaces = new Set();
+    this.#dirRecords = new Map();
   }
 
   /**
@@ -140,7 +164,12 @@ class Loader {
     return path_1.join(process_1.cwd(), inputPath);
   }
 
-  #collectModules(dirPath: any, reload: any, output: any) {
+  async #collectModules(
+    dirPath: string,
+    reload: boolean,
+    output: CollectedModule[],
+    collectedFiles: string[]
+  ): Promise<void> {
     const entries = fs_1.readdirSync(dirPath);
 
     for (const entry of entries) {
@@ -148,31 +177,39 @@ class Loader {
       const stat = fs_1.lstatSync(absolute);
 
       if (stat.isDirectory()) {
-        this.#collectModules(absolute, reload, output);
+        await this.#collectModules(absolute, reload, output, collectedFiles);
         continue;
       }
 
       if (!isValidFile(entry)) continue;
 
-      if (reload) {
-        try {
-          delete require.cache[require.resolve(absolute)];
-        } catch {
-          /* ignore */
+      let mod: any;
+      if (entry.endsWith(".mjs")) {
+        const specifier = url_1.pathToFileURL(absolute).href + (reload ? `?reload=${Date.now()}` : "");
+        mod = (await dynamicImport(specifier))?.data;
+      } else {
+        if (reload) {
+          try {
+            delete require.cache[require.resolve(absolute)];
+          } catch {
+            /* ignore */
+          }
         }
+        mod = require(absolute)?.data;
       }
 
-      const mod = require(absolute)?.data;
+      collectedFiles.push(absolute);
+
       if (!mod) continue;
 
       if (Array.isArray(mod)) {
         for (const item of mod) {
           const normalized = this.#normalizeLoadedModule(item);
-          if (normalized) output.push(normalized);
+          if (normalized) output.push({ module: normalized, file: absolute });
         }
       } else {
         const normalized = this.#normalizeLoadedModule(mod);
-        if (normalized) output.push(normalized);
+        if (normalized) output.push({ module: normalized, file: absolute });
       }
     }
   }
@@ -195,7 +232,7 @@ class Loader {
     return item;
   }
 
-  #moduleSignature(moduleData: any) {
+  #moduleSignature(moduleData: any, file: string = "unknown") {
     if (moduleData instanceof V2PersistentRouter_js_1.V2PersistentRouter) {
       return `V2PersistentRouter:${moduleData.namespace}`;
     }
@@ -205,7 +242,8 @@ class Loader {
     }
     const type = data?.constructor?.name || "Unknown";
     if (data instanceof EventBuilder_js_1.EventBuilder) {
-      return `${type}:${data.name}:${crypto_1.randomUUID()}`;
+      // Several files may listen to the same event name; only the same file loaded twice is a duplicate.
+      return `${type}:${data.name}:${file}`;
     }
     if (data instanceof InteractionBuilder_js_1.InteractionBuilder) {
       const kind = data.type || "unknown";
@@ -213,20 +251,21 @@ class Loader {
         data.name ||
         (data.prefix ? `prefix:${data.prefix}` : undefined) ||
         (data.match ? `match:${String(data.match)}` : undefined) ||
-        crypto_1.randomUUID();
+        `file:${file}`;
       return `${type}:${kind}:${patternTag}`;
     }
     const name = data?.name || "unknown";
     return `${type}:${name}`;
   }
 
-  #assertUnique(moduleData: any) {
-    const signature = this.#moduleSignature(moduleData);
+  #assertUnique(moduleData: any, file: string) {
+    const signature = this.#moduleSignature(moduleData, file);
     if (this.#loadedSignature.has(signature)) {
       throw new Error(`Duplicate module detected for ${signature}.`);
     }
 
     this.#loadedSignature.add(signature);
+    return signature;
   }
 
   #assertValidModule(moduleData: any) {
@@ -269,6 +308,8 @@ class Loader {
 
     if (eventData.once) this.client.once(eventData.name, handler);
     else this.client.on(eventData.name, handler);
+
+    return key;
   }
 
   #clearEventHandlers() {
@@ -278,12 +319,19 @@ class Loader {
     this.#eventHandlers.clear();
   }
 
+  #detachEvent(key: string) {
+    const entry = this.#eventHandlers.get(key);
+    if (!entry) return;
+    this.client.off(entry.eventName, entry.handler);
+    this.#eventHandlers.delete(key);
+  }
+
   #resetCollectionsForReload() {
     this.commands = { normal: new discord_js_1.Collection(), group: new discord_js_1.Collection() };
     this.#loadedSignature.clear();
     this.interactionMatchers.clear();
 
-    for (const key of Object.keys(this.interactions)) {
+    for (const key of Object.keys(this.interactions) as InteractionTypes[]) {
       this.interactions[key].clear();
     }
 
@@ -294,25 +342,79 @@ class Loader {
   }
 
   #storeInteraction(moduleData: any) {
+    const records: { type: InteractionTypes; key: string; moduleData: any }[] = [];
     const interaction = moduleData.data;
 
     if (interaction.type === InteractionBuilder_js_1.Interactions.AnyInteraction) {
-      this.interactions.anyInteraction.set(crypto_1.randomUUID(), moduleData);
-      return;
+      const key = crypto_1.randomUUID();
+      this.interactions.anyInteraction.set(key, moduleData);
+      records.push({ type: "anyInteraction", key, moduleData });
+      return records;
     }
 
-    const bucket = this.interactions[interaction.type];
-    if (!bucket) return;
+    const bucket = (this.interactions as Record<string, Collection<string, ModuleData<InteractionBuilder>>>)[interaction.type];
+    if (!bucket) return records;
 
     if (interaction.name) {
       bucket.set(interaction.name, moduleData);
+      records.push({ type: interaction.type, key: interaction.name, moduleData });
     }
 
     if (typeof interaction.hasPattern === "function" && interaction.hasPattern()) {
       const list = this.interactionMatchers.get(interaction.type) || [];
       list.push(moduleData);
       this.interactionMatchers.set(interaction.type, list);
+      records.push({ type: interaction.type, key: "", moduleData });
     }
+
+    return records;
+  }
+
+  #unloadDirectory(absoluteDir: string) {
+    const record = this.#dirRecords.get(absoluteDir);
+    if (!record) return;
+
+    for (const key of record.eventKeys) {
+      this.#detachEvent(key);
+    }
+
+    for (const { type, key, moduleData } of record.interactions) {
+      if (key) {
+        const bucket = (this.interactions as Record<string, Collection<string, any>>)[type];
+        if (bucket && bucket.get(key) === moduleData) {
+          bucket.delete(key);
+        }
+      }
+      const matchers = this.interactionMatchers.get(type);
+      if (matchers?.length) {
+        const filtered = matchers.filter((entry) => entry !== moduleData);
+        if (filtered.length) this.interactionMatchers.set(type, filtered);
+        else this.interactionMatchers.delete(type);
+      }
+    }
+
+    for (const name of record.normal) {
+      this.commands.normal?.delete(name);
+    }
+    for (const name of record.groups) {
+      this.commands.group?.delete(name);
+    }
+    for (const ns of record.routerNamespaces) {
+      this.client?.persistentRouters?.delete?.(ns);
+      this.#loadedRouterNamespaces.delete(ns);
+    }
+    for (const signature of record.signatures) {
+      this.#loadedSignature.delete(signature);
+    }
+    for (const file of record.files) {
+      try {
+        if (require.cache[require.resolve(file)]) delete require.cache[require.resolve(file)];
+      } catch {
+        /* ignore */
+      }
+    }
+
+    this.#dirRecords.delete(absoluteDir);
   }
 
   /**
@@ -331,25 +433,43 @@ class Loader {
   }
 
   async load(dir: string, reload: boolean = false): Promise<Array<ModuleData<InteractionBuilder | CommandBuilder | EventBuilder | GroupBuilder | V2PersistentRouter, any[]> | V2PersistentRouter>> {
-    const modules = [];
+    const modules: any[] = [];
     const absoluteDir = this.#toAbsolutePath(dir);
 
     if (!fs_1.existsSync(absoluteDir)) {
       throw new Error(`Path not found: ${absoluteDir}`);
     }
 
-    if (reload) {
-      this.#clearEventHandlers();
-      this.#resetCollectionsForReload();
-    } else {
-      this.#loadedSignature.clear();
+    if (this.#dirRecords.has(absoluteDir)) {
+      if (!reload) {
+        throw new Error(`Directory already loaded: ${absoluteDir}. Pass reload=true to reload it.`);
+      }
+      this.#unloadDirectory(absoluteDir);
+    } else if (reload) {
+      for (const loadedDir of [...this.#dirRecords.keys()]) {
+        if (loadedDir === absoluteDir || loadedDir.startsWith(absoluteDir + path_1.sep)) {
+          this.#unloadDirectory(loadedDir);
+        }
+      }
     }
 
-    this.#collectModules(absoluteDir, reload, modules);
+    const collected: CollectedModule[] = [];
+    const files: string[] = [];
+    await this.#collectModules(absoluteDir, reload, collected, files);
 
-    for (const moduleData of modules) {
+    const record: DirRecord = {
+      files,
+      signatures: [],
+      eventKeys: [],
+      routerNamespaces: [],
+      normal: [],
+      groups: [],
+      interactions: [],
+    };
+
+    for (const { module: moduleData, file } of collected) {
       this.#assertValidModule(moduleData);
-      this.#assertUnique(moduleData);
+      record.signatures.push(this.#assertUnique(moduleData, file));
 
       if (
         moduleData instanceof V2PersistentRouter_js_1.V2PersistentRouter ||
@@ -363,31 +483,40 @@ class Loader {
           this.client.persistentRouters?.set?.(router.namespace, router);
         }
         this.#loadedRouterNamespaces.add(router.namespace);
+        record.routerNamespaces.push(router.namespace);
+        modules.push(moduleData);
         continue;
       }
 
       if (moduleData.data instanceof EventBuilder_js_1.EventBuilder) {
-        this.#attachEvent(moduleData);
+        record.eventKeys.push(this.#attachEvent(moduleData));
+        modules.push(moduleData);
         continue;
       }
 
       if (moduleData.data instanceof InteractionBuilder_js_1.InteractionBuilder) {
-        this.#storeInteraction(moduleData);
+        record.interactions.push(...this.#storeInteraction(moduleData));
+        modules.push(moduleData);
         continue;
       }
 
       if (moduleData.data instanceof CommandBuilder_js_1.CommandBuilder) {
         if (!this.commands.normal) this.commands.normal = new discord_js_1.Collection();
         this.commands.normal.set(moduleData.data.name, moduleData);
+        record.normal.push(moduleData.data.name);
+        modules.push(moduleData);
         continue;
       }
 
       if (moduleData.data instanceof GroupBuilder_js_1.GroupBuilder) {
         if (!this.commands.group) this.commands.group = new discord_js_1.Collection();
         this.commands.group.set(moduleData.data.name, moduleData);
+        record.groups.push(moduleData.data.name);
+        modules.push(moduleData);
       }
     }
 
+    this.#dirRecords.set(absoluteDir, record);
     return modules;
   }
 
@@ -490,8 +619,9 @@ class Loader {
     const contextMenuCollections = [this.interactions.userContextMenu, this.interactions.messageContextMenu];
     for (const collection of contextMenuCollections) {
       for (const entry of collection.values()) {
-        if (entry?.data?.as_command === false || !entry?.data?.name) continue;
-        const built = entry.data.toCommandJSON();
+        const entryData: any = entry?.data;
+        if (entryData?.as_command === false || !entryData?.name) continue;
+        const built = entryData.toCommandJSON();
         if (!built) continue;
         const sig = `${built.type}:${built.name}`;
         if (registeredSignatures.has(sig)) {
@@ -505,7 +635,7 @@ class Loader {
     const localizer = this.localizer ?? this.client?.ops?.localizeCommand;
     if (typeof localizer === "function") {
       for (let i = 0; i < payload.length; i += 1) {
-        const transformed = await localizer(payload[i]);
+        const transformed: any = await localizer(payload[i]);
         if (transformed && typeof transformed === "object") {
           payload[i] = transformed;
         }
@@ -533,9 +663,13 @@ class Loader {
       return payload;
     }
 
-    for (const guildID of guildIDs) {
-      await this.rest.put(discord_js_1.Routes.applicationGuildCommands(this.client.user.id, guildID), { body: payload });
-    }
+    const clientId = this.client.user.id;
+
+    await Promise.all(
+      guildIDs.map((guildID) =>
+        this.rest.put(discord_js_1.Routes.applicationGuildCommands(clientId, guildID), { body: payload })
+      )
+    );
 
     return payload;
   }

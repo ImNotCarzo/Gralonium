@@ -22,6 +22,18 @@ class Utils {
     return value === undefined || value === null || value === "";
   }
 
+  /**
+   * Extracts a Discord snowflake from a raw ID or a mention (`<@123>`, `<@!123>`, `<@&123>`, `<#123>`).
+   * Returns `null` when the query is not an ID or a mention, so names like `pepe123` are never fetched as IDs.
+   */
+  static #extractId(query: any): string | null {
+    const raw = String(query ?? "").trim();
+    if (/^\d{15,25}$/.test(raw)) return raw;
+    const mention = raw.match(/^<(?:@!?|@&|#)(\d+)>$/);
+    if (mention) return mention[1];
+    return null;
+  }
+
   static #consumeHeadTokens(text: any, count: any) {
     let output = String(text || "").trim();
     for (let index = 0; index < count; index += 1) {
@@ -35,17 +47,23 @@ class Utils {
     if (!query || !options?.guild) return null;
 
     const cleanQuery = Utils.#toLower(query);
-    const id = query.replace(/[^\d]/g, "");
+    if (!cleanQuery) return null;
+    const id = Utils.#extractId(query);
     let member = id ? options.guild.members.cache.get(id) : null;
+
+    const matchesName = (target: any, allowPartial: boolean) => {
+      const username = Utils.#toLower(target.user?.username);
+      const displayName = Utils.#toLower(target.displayName);
+      const globalName = Utils.#toLower(target.user?.globalName);
+      if (username === cleanQuery || displayName === cleanQuery || globalName === cleanQuery) return true;
+      if (!allowPartial) return false;
+      return username.includes(cleanQuery) || displayName.includes(cleanQuery) || globalName.includes(cleanQuery);
+    };
 
     member =
       member ||
-      options.guild.members.cache.find((target: any) => {
-        const username = Utils.#toLower(target.user.username);
-        const displayName = Utils.#toLower(target.displayName);
-        const globalName = Utils.#toLower(target.user.globalName);
-        return username === cleanQuery || displayName === cleanQuery || globalName === cleanQuery || username.includes(cleanQuery);
-      }) ||
+      options.guild.members.cache.find((target: any) => matchesName(target, false)) ||
+      options.guild.members.cache.find((target: any) => matchesName(target, true)) ||
       null;
 
     if (!member && id && options.force) {
@@ -55,41 +73,51 @@ class Utils {
     return member;
   }
 
-  static async getChannel<T = DJS.Channel>(query: string, options: { guild: DJS.Guild; force?: boolean }): Promise<T | null> {
+  static async getChannel<T = DJS.Channel>(query: string, options: { guild: DJS.Guild | null; force?: boolean }): Promise<T | null> {
     if (!query || !options?.guild) return null;
 
     const cleanQuery = Utils.#toLower(query);
-    const id = query.replace(/[^\d]/g, "");
+    if (!cleanQuery) return null;
+    const id = Utils.#extractId(query);
     let channel = id ? options.guild.channels.cache.get(id) : null;
+
+    const matchesName = (target: any, allowPartial: boolean) => {
+      const name = Utils.#toLower(target.name);
+      if (name === cleanQuery) return true;
+      return allowPartial && name.includes(cleanQuery);
+    };
 
     channel =
       channel ||
-      options.guild.channels.cache.find((target: any) => {
-        const name = Utils.#toLower(target.name);
-        return name === cleanQuery || name.includes(cleanQuery);
-      }) ||
+      options.guild.channels.cache.find((target: any) => matchesName(target, false)) ||
+      options.guild.channels.cache.find((target: any) => matchesName(target, true)) ||
       null;
 
     if (!channel && id && options.force) {
       channel = (await options.guild.channels.fetch(id).catch(Utils.noop)) || null;
     }
 
-    return channel;
+    return channel as T | null;
   }
 
-  static async getRole(query: string, options: { guild: DJS.Guild; force?: boolean }): Promise<DJS.Role | null> {
+  static async getRole(query: string, options: { guild: DJS.Guild | null; force?: boolean }): Promise<DJS.Role | null> {
     if (!query || !options?.guild) return null;
 
     const cleanQuery = Utils.#toLower(query);
-    const id = query.replace(/[^\d]/g, "");
-    let role = id ? options.guild.roles.cache.get(id) : null;
+    if (!cleanQuery) return null;
+    const id = Utils.#extractId(query);
+    let role = id && options.guild ? options.guild.roles.cache.get(id) : null;
+
+    const matchesName = (target: any, allowPartial: boolean) => {
+      const name = Utils.#toLower(target.name);
+      if (name === cleanQuery) return true;
+      return allowPartial && name.includes(cleanQuery);
+    };
 
     role =
       role ||
-      options.guild.roles.cache.find((target: any) => {
-        const name = Utils.#toLower(target.name);
-        return name === cleanQuery || name.includes(cleanQuery);
-      }) ||
+      options.guild.roles.cache.find((target: any) => matchesName(target, false)) ||
+      options.guild.roles.cache.find((target: any) => matchesName(target, true)) ||
       null;
 
     if (!role && id && options.force) {
@@ -103,7 +131,8 @@ class Utils {
     if (!query) return null;
 
     const cleanQuery = Utils.#toLower(query);
-    const id = query.replace(/[^\d]/g, "");
+    if (!cleanQuery) return null;
+    const id = Utils.#extractId(query);
 
     const cached =
       (id ? bot.users.cache.get(id) : null) ||
@@ -115,9 +144,10 @@ class Utils {
       null;
 
     if (cached) return cached;
+    if (!id) return null;
 
     try {
-      return await bot.users.fetch(id || query);
+      return await bot.users.fetch(id);
     } catch {
       return null;
     }
@@ -134,7 +164,7 @@ class Utils {
     return paramsBuilder.params.map((param: any) => ({ ...param, value: undefined }));
   }
 
-  static async transform(input: string, param: P.BaseParam, ctx: Context, seeable: boolean = true, attachmentIndex: number = 0): Promise<{ break: boolean; value: any }> {
+  static async transform(input: string, param: any, ctx: Context, seeable: boolean = true, attachmentIndex: number = 0): Promise<{ break: boolean; value: any }> {
     if (!input && seeable) {
       return { break: false, value: null };
     }
@@ -365,7 +395,7 @@ class Utils {
     const plugins = [...(command.plugins ?? []), ...ctx.bot.loader.globalPlugins];
     for (const plugin of plugins) {
       if (types_1.isPromise(plugin)) {
-        const resolved = await plugin;
+        const resolved = await (plugin as Promise<any>);
         if (!(await resolved(ctx))) return false;
         continue;
       }
@@ -716,7 +746,7 @@ class Utils {
   static async handleInteraction(bot: Gralonium, rawInteraction: DJS.Interaction): Promise<void> {
     if (!rawInteraction) return;
 
-    const interaction = V2Adaptive_js_1.unwrapOverflowFallbackInteraction(rawInteraction);
+    const interaction: any = V2Adaptive_js_1.unwrapOverflowFallbackInteraction(rawInteraction as any);
     const ctx = bot.getContext(interaction);
     Utils.#validateContextRestrictions(ctx);
 

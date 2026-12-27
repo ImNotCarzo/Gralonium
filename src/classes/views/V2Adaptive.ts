@@ -20,7 +20,7 @@ const DEFAULT_ADAPTIVE_TTL_MS = 6 * 60 * 60 * 1000;
 const BRIDGED_CLIENTS = new WeakSet();
 const CLIENT_SEEN_INTERACTIONS = new WeakMap();
 
-const adaptiveState = {
+const adaptiveState: any = {
   ttlMs: DEFAULT_ADAPTIVE_TTL_MS,
   overflowAvailable: true,
   disabledUntil: 0,
@@ -54,12 +54,13 @@ function hasSeenInteractionId(client: any, id: any) {
  */
 function unwrapOverflowFallbackInteraction<T = BaseInteraction>(interaction: T): T {
   if (!interaction || typeof interaction !== "object") return interaction;
-  const rawCustomId = interaction.customId;
+  const rawInteraction: any = interaction;
+  const rawCustomId = rawInteraction.customId;
   if (
     typeof rawCustomId === "string" &&
     rawCustomId.startsWith(overflow_js_1.OVERFLOW_FALLBACK_SELECT_PREFIX) &&
-    Array.isArray(interaction.values) &&
-    interaction.values.length > 0
+    Array.isArray(rawInteraction.values) &&
+    rawInteraction.values.length > 0
   ) {
     return new Proxy(interaction, {
       get(target: any, prop: any) {
@@ -98,6 +99,7 @@ function resolveOverflowCustomIdAndValues(dataPayload: any) {
  * gateway packets before `discord.js` natively maps the component enum.
  */
 class OverflowMenuInteraction {
+  [key: string]: any;
   constructor(client: Client | any, rawPacketData: Record<string, any>) {
     const dataPayload = rawPacketData?.data || {};
     const { customId, parentCustomId, values } = resolveOverflowCustomIdAndValues(dataPayload);
@@ -183,7 +185,7 @@ class OverflowMenuInteraction {
     return false;
   }
 
-  async #sendCallback(type: any, bodyData: any) {
+  async #sendCallback(type: any, bodyData: any = {}) {
     if (!this.client?.rest || !this.id || !this.token) {
       throw new Error("[OverflowMenuInteraction] Client REST instance and interaction token are required.");
     }
@@ -192,7 +194,7 @@ class OverflowMenuInteraction {
   }
 
   async reply(payload: string | Record<string, any>): Promise<any> {
-    const body = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
+    const body: any = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
     this.replied = true;
     this.ephemeral = Boolean(body.flags && (body.flags & discord_js_1.MessageFlags.Ephemeral));
     return this.#sendCallback(4, body);
@@ -210,7 +212,7 @@ class OverflowMenuInteraction {
   }
 
   async update(payload: string | Record<string, any>): Promise<any> {
-    const body = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
+    const body: any = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
     this.replied = true;
     return this.#sendCallback(7, body);
   }
@@ -219,7 +221,7 @@ class OverflowMenuInteraction {
     if (!this.client?.rest || !this.applicationId || !this.token) {
       throw new Error("[OverflowMenuInteraction] Missing REST credentials for editReply.");
     }
-    const body = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
+    const body: any = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
     return this.client.rest.patch(discord_js_1.Routes.webhookMessage(this.applicationId, this.token), { body });
   }
 
@@ -227,12 +229,12 @@ class OverflowMenuInteraction {
     if (!this.client?.rest || !this.applicationId || !this.token) {
       throw new Error("[OverflowMenuInteraction] Missing REST credentials for followUp.");
     }
-    const body = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
+    const body: any = typeof payload === "string" ? { content: payload } : { ...(payload || {}) };
     return this.client.rest.post(discord_js_1.Routes.webhook(this.applicationId, this.token), { body });
   }
 }
 
-let DiscordNativeMessageComponentCtor = null;
+let DiscordNativeMessageComponentCtor: any = null;
 function getDiscordNativeOverflowCtor() {
   if (DiscordNativeMessageComponentCtor) return DiscordNativeMessageComponentCtor;
   if (typeof discord_js_1.MessageComponentInteraction !== "function") return null;
@@ -255,7 +257,9 @@ function getDiscordNativeOverflowCtor() {
         },
       };
       super(client, normalized);
+      // @ts-ignore - extended fields not declared by discord.js 14.29 MessageComponentInteraction
       this.values = values;
+      // @ts-ignore - extended fields not declared by discord.js 14.29 MessageComponentInteraction
       this.overflowMenuCustomId = parentCustomId;
       this.componentType = rawData.data?.component_type ?? overflow_js_1.OVERFLOW_MENU_TYPE;
     }
@@ -264,6 +268,7 @@ function getDiscordNativeOverflowCtor() {
       return true;
     }
 
+    // @ts-ignore - base class declares a differently-shaped guard in discord.js 14.29
     isMenuActionItem() {
       return true;
     }
@@ -404,26 +409,28 @@ class V2Adaptive {
 
   static isOverflowRejectionError(error: unknown): boolean {
     if (!error) return false;
-    const code = error.code ?? error.rawError?.code ?? error.data?.code;
+    const err: any = error;
+    const code = err.code ?? err.rawError?.code ?? err.data?.code;
     if (code === 50035) {
-      const nestedErrors = error.rawError?.errors ?? error.errors;
+      const nestedErrors = err.rawError?.errors ?? err.errors;
       if (nestedErrors && typeof nestedErrors === "object" && Object.keys(nestedErrors).length > 0) {
         if ("components" in nestedErrors) return true;
         return /components|accessory|overflow|\b25\b|\b26\b|type/i.test(JSON.stringify(nestedErrors));
       }
       return true;
     }
-    return /\b50035\b/i.test(String(error.message || ""));
+    return /\b50035\b/i.test(String(err.message || ""));
   }
 
   static extractOverflowSource(payloadOrBuilder: unknown): { builder: ComponentsV2Builder; options?: V2PayloadOptions; usedNativeOverflow: boolean; canFallback: boolean; } | null {
     if (!payloadOrBuilder || typeof payloadOrBuilder !== "object") return null;
-    if (payloadOrBuilder[OVERFLOW_SOURCE_SYMBOL]) {
-      return payloadOrBuilder[OVERFLOW_SOURCE_SYMBOL];
+    const candidate: any = payloadOrBuilder;
+    if (candidate[OVERFLOW_SOURCE_SYMBOL]) {
+      return candidate[OVERFLOW_SOURCE_SYMBOL];
     }
-    if (typeof payloadOrBuilder.toPayload === "function" && payloadOrBuilder.hasOverflowMenu) {
+    if (typeof candidate.toPayload === "function" && candidate.hasOverflowMenu) {
       return {
-        builder: payloadOrBuilder,
+        builder: candidate,
         options: {},
         usedNativeOverflow: V2Adaptive.isOverflowAvailable(),
         canFallback: true,
@@ -444,8 +451,9 @@ class V2Adaptive {
   }
 
   static async executeWithFallback<T = any>(payloadOrBuilder: ComponentsV2Builder | V2BuiltPayload | Record<string, any>, executorFn: (payload: V2BuiltPayload | Record<string, any>) => Promise<T>, payloadOptions: V2PayloadOptions = {}): Promise<T> {
-    const isBuilder = Boolean(payloadOrBuilder && typeof payloadOrBuilder.toPayload === "function");
-    const initialPayload = isBuilder ? payloadOrBuilder.toPayload(payloadOptions) : payloadOrBuilder;
+    const candidate: any = payloadOrBuilder;
+    const isBuilder = Boolean(candidate && typeof candidate.toPayload === "function");
+    const initialPayload: any = isBuilder ? candidate.toPayload(payloadOptions) : payloadOrBuilder;
 
     try {
       return await executorFn(initialPayload);
@@ -456,7 +464,7 @@ class V2Adaptive {
       }
 
       V2Adaptive.markOverflowUnavailable();
-      const rebuilt = source.builder.toPayload({
+      const rebuilt: any = source.builder.toPayload({
         ...(source.options || {}),
         ...payloadOptions,
         forceOverflowFallback: true,
@@ -476,31 +484,32 @@ class V2Adaptive {
 
   static async send<T = Message<boolean> | any>(target: Context | TextBasedChannel | BaseInteraction | ((payload: V2BuiltPayload | Record<string, any>) => Promise<T>), builderOrPayload: ComponentsV2Builder | V2BuiltPayload | Record<string, any>, options: V2PayloadOptions & ContextSendOptions & { followUp?: boolean } = {}): Promise<T> {
     if (typeof target === "function") {
-      return V2Adaptive.executeWithFallback(builderOrPayload, target, options);
+      return V2Adaptive.executeWithFallback(builderOrPayload, target as any, options);
     }
+    const t: any = target;
 
-    if (target && typeof target.reply === "function" && ("deferred" in target || "replied" in target)) {
+    if (t && typeof t.reply === "function" && ("deferred" in t || "replied" in t)) {
       return V2Adaptive.executeWithFallback(
         builderOrPayload,
         (payload: any) => {
-          if (target.deferred || target.replied) {
-            if (options.followUp && typeof target.followUp === "function") {
-              return target.followUp(payload);
+          if (t.deferred || t.replied) {
+            if (options.followUp && typeof t.followUp === "function") {
+              return t.followUp(payload);
             }
-            if (typeof target.editReply === "function") {
-              return target.editReply(payload);
+            if (typeof t.editReply === "function") {
+              return t.editReply(payload);
             }
           }
-          return target.reply(payload);
+          return t.reply(payload);
         },
         options
       );
     }
 
-    if (target && typeof target.send === "function") {
+    if (t && typeof t.send === "function") {
       return V2Adaptive.executeWithFallback(
         builderOrPayload,
-        (payload: any) => target.send(payload, options),
+        (payload: any) => t.send(payload, options),
         options
       );
     }
