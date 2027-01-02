@@ -289,7 +289,7 @@ class V2View<S = Record<string, any>> {
   async #spawnEphemeralSession(interaction: any, parsed: any) {
     const subView = new V2View({
       authorId: interaction.user?.id,
-      state: this.#cloneState(this.#state),
+      state: this.#state,
       cloneState: this.#cloneState,
       render: this.#render,
       renderStatic: this.#renderStatic,
@@ -339,10 +339,11 @@ class V2View<S = Record<string, any>> {
   }
 
   #createActionContext(interaction: any, parsed: any) {
+    const collector = this.#collector;
     return {
       interaction,
       state: this.#state,
-      setState: (updater: any) => this.setState(updater),
+      setState: (updater: any) => collector === this.#collector ? this.setState(updater) : this,
       view: this,
       action: parsed.action,
       subId: parsed.subId,
@@ -350,7 +351,7 @@ class V2View<S = Record<string, any>> {
       customId: interaction.customId,
       values: Array.isArray(interaction.values) ? interaction.values : [],
       isEphemeral: this.#isEphemeral,
-      stop: (reason: any) => this.stop(reason),
+      stop: (reason: any) => collector === this.#collector ? this.stop(reason) : this,
       id: (action: any, ...rest: any) => this.id(action, ...rest),
     };
   }
@@ -360,13 +361,14 @@ class V2View<S = Record<string, any>> {
   }
 
   async #handleInteraction(rawInteraction: any) {
+    const collector = this.#collector;
     const interaction = V2Adaptive_js_1.unwrapOverflowFallbackInteraction(rawInteraction);
     const parsed = this.#parseScopedCustomId(interaction?.customId);
     if (!parsed) return;
 
     if (this.#filter) {
       const allowed = await this.#filter(interaction, this);
-      if (!allowed) return;
+      if (!allowed || collector !== this.#collector || this.#stopped) return;
     }
 
     const userId = interaction.user?.id;
@@ -393,7 +395,7 @@ class V2View<S = Record<string, any>> {
     const actionCtx = this.#createActionContext(interaction, parsed);
     const result = await handler(actionCtx);
 
-    if (this.#stopped) {
+    if (this.#stopped || collector !== this.#collector) {
       if (!interaction.replied && !interaction.deferred && typeof interaction.deferUpdate === "function") {
         await interaction.deferUpdate().catch(() => null);
       }
@@ -404,24 +406,24 @@ class V2View<S = Record<string, any>> {
       return;
     }
 
+    const message = this.#message;
     const nextPayload = this.toPayload({ ephemeral: this.#isEphemeral });
-    if (typeof interaction.update === "function") {
-      await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
-        nextPayload,
-        (p: any) => interaction.update(p),
-        { ephemeral: this.#isEphemeral }
-      );
-    } else if (this.#message?.editable) {
-      await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
-        nextPayload,
-        (p: any) => this.#message.edit(p),
-        { ephemeral: this.#isEphemeral }
-      );
-    }
+    const canUpdate = typeof interaction.update === "function";
+    if (!canUpdate && !message?.editable) return;
+    await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
+      nextPayload,
+      (p: any) => {
+        // Recheck on every attempt, including the retry after an overflow rejection.
+        if (collector !== this.#collector || this.#stopped) return Promise.resolve();
+        return canUpdate ? interaction.update(p) : message.edit(p);
+      },
+      { ephemeral: this.#isEphemeral }
+    );
   }
 
   async #runEndBehavior(reason: any) {
     if (this.#endHandled) return;
+    const collector = this.#collector;
     this.#endHandled = true;
     this.#stopped = true;
 
@@ -429,7 +431,8 @@ class V2View<S = Record<string, any>> {
       await this.#onEndHandler({ view: this, message: this.#message, reason, state: this.#state });
     }
 
-    if (!this.#message || reason === "deleted") return;
+    // A delayed end callback must not disable or delete a replacement view.
+    if (collector !== this.#collector || !this.#message || reason === "deleted") return;
 
     if (this.#onEnd === "delete") {
       if (typeof this.#message.delete === "function") {
@@ -439,11 +442,12 @@ class V2View<S = Record<string, any>> {
     }
 
     if (this.#onEnd === "static") {
-      if (this.#renderStatic && this.#message.editable) {
+      const message = this.#message;
+      if (this.#renderStatic && message.editable) {
         const staticPayload = this.toPayload({ static: true, isEnded: true, ephemeral: this.#isEphemeral });
         await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
           staticPayload,
-          (p: any) => this.#message.edit(p),
+          (p: any) => collector === this.#collector ? message.edit(p) : Promise.resolve(),
           { static: true, isEnded: true, ephemeral: this.#isEphemeral } as any
         ).catch(() => null);
         return;
@@ -470,23 +474,26 @@ class V2View<S = Record<string, any>> {
       V2Adaptive_js_1.ensureOverflowInteractionBridge(message.client);
     }
 
-    this.#message = message;
-    this.#stopped = false;
-    this.#endHandled = false;
-
+    const prefix = `${this.#idPrefix}:`;
     const opts = {
       time: collectorOptions.time ?? this.#timeout,
       ...(collectorOptions.idle ?? this.#idle ? { idle: collectorOptions.idle ?? this.#idle } : {}),
       filter: (i: any) => {
         const unwrapped = V2Adaptive_js_1.unwrapOverflowFallbackInteraction(i);
-        return Boolean(this.#parseScopedCustomId(unwrapped?.customId));
+        return typeof unwrapped?.customId === "string" && unwrapped.customId.startsWith(prefix);
       },
     };
 
     const collector = message.createMessageComponentCollector(opts);
+    const previous = this.#collector;
     this.#collector = collector;
+    this.#message = message;
+    this.#stopped = false;
+    this.#endHandled = false;
+    if (previous && previous !== collector && !previous.ended) previous.stop("replaced");
 
-    collector.on("collect", async (interaction: any) => {
+    const onCollect = async (interaction: any) => {
+      if (this.#collector !== collector || this.#stopped) return;
       try {
         await this.#handleInteraction(interaction);
       } catch (err: any) {
@@ -499,10 +506,11 @@ class V2View<S = Record<string, any>> {
           collectorOptions.onError(err, interaction);
         }
       }
-    });
-
-    collector.on("end", async (_collected: any, reason: any) => {
-      await this.#runEndBehavior(reason);
+    };
+    collector.on("collect", onCollect);
+    collector.once("end", async (_collected: any, reason: any) => {
+      collector.off("collect", onCollect);
+      if (this.#collector === collector) await this.#runEndBehavior(reason);
     });
 
     return collector;

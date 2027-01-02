@@ -81,6 +81,7 @@ export * from "./components/types.js";
  * - `serializer.ts` — component tree serialization and payload building
  */
 class ComponentsV2Builder {
+  static { state_js_1.initBuilderClass(this); }
   static flags: number = discord_js_1.MessageFlags.IsComponentsV2;
   static MAX_TEXT_LENGTH: number = helpers_js_1.MAX_V2_TEXT_LENGTH;
   static SAFE_TEXT_LENGTH: number = helpers_js_1.SAFE_V2_TEXT_LENGTH;
@@ -479,11 +480,11 @@ class ComponentsV2Builder {
     return templates.createList(options);
   }
 
-  static confirm(confirmIdOrOptions: string, cancelId?: string, title?: string, message?: string): ComponentsV2Builder {
+  static confirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?: string, title?: string, message?: string): ComponentsV2Builder {
     return templates.createConfirm(confirmIdOrOptions, cancelId, title, message);
   }
 
-  static createConfirm(confirmIdOrOptions: string, cancelId?: string, title?: string, message?: string): ComponentsV2Builder {
+  static createConfirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?: string, title?: string, message?: string): ComponentsV2Builder {
     return templates.createConfirm(confirmIdOrOptions, cancelId, title, message);
   }
 

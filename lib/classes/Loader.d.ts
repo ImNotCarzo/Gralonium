@@ -4,9 +4,9 @@ import { CommandBuilder } from "./builders/CommandBuilder.js";
 import { ParamsBuilder } from "./builders/ParamsBuilder.js";
 import { EventBuilder } from "./builders/EventBuilder.js";
 import { GroupBuilder } from "./builders/GroupBuilder.js";
-import { Plugins as GraloniumPlugins } from "../main.js";
+import type * as GraloniumPlugins from "./Plugins.js";
 import { Context } from "./Context.js";
-import { Gralonium } from "./Client.js";
+import type { Gralonium } from "./Client.js";
 import { V2PersistentRouter } from "./views/V2PersistentRouter.js";
 export interface ModuleData<T extends unknown = unknown, K extends any[] = any[]> {
     data: CommandBuilder | GroupBuilder | InteractionBuilder | EventBuilder | V2PersistentRouter;
@@ -68,7 +68,7 @@ declare class Loader {
      */
     resolvePatternInteraction(type: InteractionTypes, key: string, interaction?: any): ModuleData<InteractionBuilder> | null;
     load(dir: string, reload?: boolean): Promise<Array<ModuleData<InteractionBuilder | CommandBuilder | EventBuilder | GroupBuilder | V2PersistentRouter, any[]> | V2PersistentRouter>>;
-    walkCommands(sorter?: (command: Command<Types>) => number): CommandHelpingObject[];
+    walkCommands(sorter?: (a: Command<Types>, b: Command<Types>) => number): CommandHelpingObject[];
     /**
      * Builds all application command payloads (ChatInput slash commands + User/Message Context Menus)
      * and applies the configured localization hook if set.

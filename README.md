@@ -103,6 +103,8 @@ See the full step-by-step walkthrough in **[Tu primer bot completo](https://redb
 
 ## Key client options (`v0.7`)
 
+Await `client.login(token)` before retrying. A second login on the same client while the first is pending rejects without changing the active listeners.
+
 | Option | Type | Notes |
 | --- | --- | --- |
 | `intents` | `GatewayIntentBits[]` | Required by discord.js. |
@@ -110,7 +112,7 @@ See the full step-by-step walkthrough in **[Tu primer bot completo](https://redb
 | `autoSync` | `boolean` | When `true`, runs `sync()` once on `clientReady`; errors go to `frameworkError`. |
 | `syncGuildIDs` | `Snowflake[]` | Guild IDs used by `autoSync` / `sync(guildIDs)`; omit for global sync. |
 | `cooldownStore` | `CooldownStore` | Injectable cooldown backend; defaults to in-memory `MemoryCooldownStore`. |
-| `cooldownSweepThreshold` | `number` | Sweep expired entries once the store reaches this size (default `500`). |
+| `cooldownSweepThreshold` | `number` | Start automatic cleanup at this size (default `500`). Above it, sweep on growth or the next write after one second. Expiration is always enforced on read. |
 | `helpCommand` / `helpCommandOptions` | `typeof HelpCommand` / `HelpCommandOptions` | Enables the built-in help command; labels accept a flat map, locale map, or resolver. |
 | `guildOnly` | `boolean` | Defaults to `true`. |
 | `bindProcessHandlers` | `boolean` | Defaults to `true`; binds `uncaughtException`/`unhandledRejection` to `frameworkError`. |
@@ -124,9 +126,9 @@ See the full step-by-step walkthrough in **[Tu primer bot completo](https://redb
 
 The `Loader` recursively scans the directory passed to `client.load(dir)` and loads only `.js`, `.cjs`, and `.mjs` files. `.ts`, `.mts`, `.d.ts`, and `.json` files are ignored at runtime — compile TypeScript to JavaScript before loading.
 
-- **CommonJS** modules use `exports.data = { data: new CommandBuilder(...), code: async (ctx) => {} }` (or an array of modules).
+- **CommonJS** supports `module.exports = { data: new CommandBuilder(...), code: async (ctx) => {} }` as in Quick Start, or `exports.data = { data: new CommandBuilder(...), code: async (ctx) => {} }` (including arrays).
 - **ESM** modules use `export const data = { data: new CommandBuilder(...), code: async (ctx) => {} }` and are imported with dynamic `import()`. During `reload: true`, a cache-busting query re-imports the file.
-- Loading the same directory again without `reload: true` throws (`Directory already loaded…`); passing `reload: true` unloads and re-imports only modules from that directory.
+- Call `await client.load(dir, true)` to reload. Overlapping loads run in order. Import, validation and duplicate errors leave the previous registrations in place. Keep module initialization free of side effects: the loader cannot undo user code. Node retains unique ESM imports, so prefer a process restart over continuous `.mjs` reloads.
 - Duplicate module signatures (e.g. two files registering the same command name) throw `Duplicate module detected for …`.
 - Plain event modules exporting `{ name, once?, code }` are normalized into `EventBuilder`-style events.
 
@@ -182,7 +184,12 @@ Jump straight to any section in the [official documentation](https://redbot.me/g
 
 More details: [Exports y Migración](https://redbot.me/gralonium#exports).
 
----
+## Resource management
+
+- Use static prefixes when possible. Messages without a matching route skip context allocation unless a dynamic prefix or restrictions require one.
+- Command and plugin cooldowns serialize same-key claims per client. Use a shared backend with atomic operations if you need cross-process coordination; the framework does not provide distributed locking.
+- Guild sync shares `client.rest`, deduplicates IDs and sends up to four requests at once per call. On failure it stops scheduling new requests and waits for active ones. An empty ID list still means global sync.
+- `V2Paginator` snapshots the list once and slices the current page on render. Reattaching a `V2View` retires the old collector. Use `stop()` for early teardown and `await client.destroy()` on shutdown.
 
 ---
 
@@ -190,12 +197,13 @@ More details: [Exports y Migración](https://redbot.me/gralonium#exports).
 
 ```bash
 npm run build         # compile src/ -> lib/ (JS + .d.ts + source maps)
-npm test              # run the Vitest suite
+npm test              # rebuild and run the Vitest suite
+npm run bench         # offline workloads, heap deltas and median timings
 npm run test:coverage # run tests with V8 coverage and thresholds
 npm run typecheck     # type-check without emitting
 ```
 
-Source lives in `src/`; `lib/` is generated and must not be edited by hand. See `CHANGELOG.md` for release history.
+Source lives in `src/`; `lib/` is generated and must not be edited by hand. `src/classes/loader/` handles discovery and registration payloads, `src/classes/routing/` handles prefix and interaction lookup, and `Utils` runs the shared command pipeline. See `CHANGELOG.md` for release history.
 
 ---
 

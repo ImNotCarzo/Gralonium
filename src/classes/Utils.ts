@@ -1,17 +1,18 @@
-import { Command, Types } from "../classes/Loader.js";
-import * as P from "./builders/ParamsBuilder.js";
+import type { Command, Types } from "./Loader.js";
+import { resolvePrefix, resolvePrefixRoute } from "./routing/prefix.js";
 import { Context } from "./Context.js";
 import { Gralonium } from "./Client.js";
 import * as DJS from "discord.js";
-import * as tslib_1 from "tslib";
-import * as types_1 from "util/types";
+import { isPromise } from "node:util/types";
 import * as Errors from "./Errors.js";
-import * as Cooldowns_js_1 from "./Cooldowns.js";
-import * as V2Adaptive_js_1 from "./views/V2Adaptive.js";
+import { Bucket } from "./Cooldowns.js";
+import { cooldown } from "./Plugins.js";
+import { unwrapOverflowFallbackInteraction } from "./views/V2Adaptive.js";
+import { findSlashCommand, routeComponent } from "./routing/interactions.js";
 
 class Utils {
-  static noop(n: null = null): null {
-    return n;
+  static noop(_reason?: unknown): null {
+    return null;
   }
 
   static #toLower(value: any) {
@@ -34,13 +35,20 @@ class Utils {
     return null;
   }
 
-  static #consumeHeadTokens(text: any, count: any) {
-    let output = String(text || "").trim();
-    for (let index = 0; index < count; index += 1) {
-      output = output.replace(/^\S+\s*/u, "");
-      if (!output.length) return "";
-    }
-    return output.trimStart();
+  // Local adapters may use shorter mention IDs. Never send those IDs to Discord.
+  static #canFetch(id: string | null): id is string {
+    return id !== null && id.length >= 15 && id.length <= 25;
+  }
+
+  static #findNamed<T extends { name?: string | null }>(cache: DJS.Collection<string, T>, query: string) {
+    let partial: T | null = null;
+    const exact = cache.find(target => {
+      const name = Utils.#toLower(target.name);
+      if (name === query) return true;
+      if (!partial && name.includes(query)) partial = target;
+      return false;
+    });
+    return exact ?? partial;
   }
 
   static async getMember(query: string, options: { guild: DJS.Guild; force: boolean }): Promise<DJS.GuildMember | null> {
@@ -51,26 +59,25 @@ class Utils {
     const id = Utils.#extractId(query);
     let member = id ? options.guild.members.cache.get(id) : null;
 
-    const matchesName = (target: any, allowPartial: boolean) => {
-      const username = Utils.#toLower(target.user?.username);
-      const displayName = Utils.#toLower(target.displayName);
-      const globalName = Utils.#toLower(target.user?.globalName);
-      if (username === cleanQuery || displayName === cleanQuery || globalName === cleanQuery) return true;
-      if (!allowPartial) return false;
-      return username.includes(cleanQuery) || displayName.includes(cleanQuery) || globalName.includes(cleanQuery);
-    };
+    if (!id) {
+      let partial: DJS.GuildMember | null = null;
+      member = options.guild.members.cache.find(target => {
+        const username = Utils.#toLower(target.user?.username);
+        const displayName = Utils.#toLower(target.displayName);
+        const globalName = Utils.#toLower(target.user?.globalName);
+        if (username === cleanQuery || displayName === cleanQuery || globalName === cleanQuery) return true;
+        if (!partial && (username.includes(cleanQuery) || displayName.includes(cleanQuery) || globalName.includes(cleanQuery))) {
+          partial = target;
+        }
+        return false;
+      }) ?? partial;
+    }
 
-    member =
-      member ||
-      options.guild.members.cache.find((target: any) => matchesName(target, false)) ||
-      options.guild.members.cache.find((target: any) => matchesName(target, true)) ||
-      null;
-
-    if (!member && id && options.force) {
+    if (!member && options.force && Utils.#canFetch(id)) {
       member = (await options.guild.members.fetch(id).catch(Utils.noop)) || null;
     }
 
-    return member;
+    return member ?? null;
   }
 
   static async getChannel<T = DJS.Channel>(query: string, options: { guild: DJS.Guild | null; force?: boolean }): Promise<T | null> {
@@ -81,23 +88,13 @@ class Utils {
     const id = Utils.#extractId(query);
     let channel = id ? options.guild.channels.cache.get(id) : null;
 
-    const matchesName = (target: any, allowPartial: boolean) => {
-      const name = Utils.#toLower(target.name);
-      if (name === cleanQuery) return true;
-      return allowPartial && name.includes(cleanQuery);
-    };
+    if (!id) channel = Utils.#findNamed(options.guild.channels.cache, cleanQuery);
 
-    channel =
-      channel ||
-      options.guild.channels.cache.find((target: any) => matchesName(target, false)) ||
-      options.guild.channels.cache.find((target: any) => matchesName(target, true)) ||
-      null;
-
-    if (!channel && id && options.force) {
+    if (!channel && options.force && Utils.#canFetch(id)) {
       channel = (await options.guild.channels.fetch(id).catch(Utils.noop)) || null;
     }
 
-    return channel as T | null;
+    return (channel ?? null) as T | null;
   }
 
   static async getRole(query: string, options: { guild: DJS.Guild | null; force?: boolean }): Promise<DJS.Role | null> {
@@ -106,25 +103,13 @@ class Utils {
     const cleanQuery = Utils.#toLower(query);
     if (!cleanQuery) return null;
     const id = Utils.#extractId(query);
-    let role = id && options.guild ? options.guild.roles.cache.get(id) : null;
+    let role = id ? options.guild.roles.cache.get(id) : Utils.#findNamed(options.guild.roles.cache, cleanQuery);
 
-    const matchesName = (target: any, allowPartial: boolean) => {
-      const name = Utils.#toLower(target.name);
-      if (name === cleanQuery) return true;
-      return allowPartial && name.includes(cleanQuery);
-    };
-
-    role =
-      role ||
-      options.guild.roles.cache.find((target: any) => matchesName(target, false)) ||
-      options.guild.roles.cache.find((target: any) => matchesName(target, true)) ||
-      null;
-
-    if (!role && id && options.force) {
+    if (!role && options.force && Utils.#canFetch(id)) {
       role = (await options.guild.roles.fetch(id).catch(Utils.noop)) || null;
     }
 
-    return role;
+    return role ?? null;
   }
 
   static async getUser(query: string, bot: Gralonium): Promise<DJS.User | null> {
@@ -135,8 +120,7 @@ class Utils {
     const id = Utils.#extractId(query);
 
     const cached =
-      (id ? bot.users.cache.get(id) : null) ||
-      bot.users.cache.find((user: any) => {
+      id ? bot.users.cache.get(id) : bot.users.cache.find((user: any) => {
         const username = Utils.#toLower(user.username);
         const globalName = Utils.#toLower(user.globalName);
         return globalName === cleanQuery || username === cleanQuery || user.id === query;
@@ -144,7 +128,7 @@ class Utils {
       null;
 
     if (cached) return cached;
-    if (!id) return null;
+    if (!Utils.#canFetch(id)) return null;
 
     try {
       return await bot.users.fetch(id);
@@ -232,17 +216,14 @@ class Utils {
 
     if (param.type === DJS.ApplicationCommandOptionType.Mentionable) {
       const rawInput = String(input ?? "").trim();
-      if (/^<@&\d+>$/.test(rawInput) && ctx.guild) {
-        const role = await Utils.getRole(rawInput, { guild: ctx.guild, force: true });
-        if (role) return { break: false, value: role };
+      if (!/^<@&\d+>$/.test(rawInput)) {
+        const memberOrUser = ctx.guild
+          ? await Utils.getMember(rawInput, { guild: ctx.guild, force: true })
+          : await Utils.getUser(rawInput, ctx.bot);
+        if (memberOrUser) return { break: false, value: memberOrUser };
       }
 
-      const memberOrUser = ctx.guild
-        ? await Utils.getMember(rawInput, { guild: ctx.guild, force: true })
-        : await Utils.getUser(rawInput, ctx.bot);
-      if (memberOrUser) return { break: false, value: memberOrUser };
-
-      if (ctx.guild) {
+      if (ctx.guild && !/^<@!?\d+>$/.test(rawInput)) {
         const role = await Utils.getRole(rawInput, { guild: ctx.guild, force: true });
         if (role) return { break: false, value: role };
       }
@@ -270,17 +251,17 @@ class Utils {
 
     if (param.type === DJS.ApplicationCommandOptionType.Attachment) {
       const attachments = ctx.message?.attachments;
-      const list = attachments
-        ? typeof attachments.values === "function"
-          ? [...attachments.values()]
-          : Array.isArray(attachments)
-          ? attachments
-          : []
-        : [];
-      const attachment =
-        list[attachmentIndex] ??
-        (attachmentIndex === 0 && typeof attachments?.first === "function" ? attachments.first() : null) ??
-        null;
+      let attachment = null;
+      if (attachments?.values) {
+        let index = 0;
+        for (const item of attachments.values()) {
+          if (index++ === attachmentIndex) {
+            attachment = item;
+            break;
+          }
+        }
+      }
+      if (attachmentIndex === 0) attachment ??= attachments?.first?.() ?? null;
       if (!attachment && param.required) throw new Errors.InvalidParamAttachment(ctx, param);
       return { break: false, value: attachment };
     }
@@ -394,7 +375,7 @@ class Utils {
   static async #runPlugins(ctx: any, command: any) {
     const plugins = [...(command.plugins ?? []), ...ctx.bot.loader.globalPlugins];
     for (const plugin of plugins) {
-      if (types_1.isPromise(plugin)) {
+      if (isPromise(plugin)) {
         const resolved = await (plugin as Promise<any>);
         if (!(await resolved(ctx))) return false;
         continue;
@@ -450,21 +431,6 @@ class Utils {
     }
   }
 
-  static async #applyCooldown(ctx: any, command: any) {
-    const cooldown = command?.data?.cooldown;
-    if (!cooldown?.seconds || cooldown.seconds <= 0) return;
-
-    const bucket = cooldown.bucket || Cooldowns_js_1.Bucket.User;
-    const source = Cooldowns_js_1.Cooldowns.resolveSource(ctx, bucket);
-    const cooldownMs = cooldown.seconds * 1000;
-    const commandKey = Cooldowns_js_1.Cooldowns.resolveKey(command, ctx.parent);
-
-    const active = await ctx.bot.cooldowns.check(commandKey, source, cooldownMs, bucket);
-    if (active) throw new Errors.CommandInCooldown(ctx, active.left);
-
-    await ctx.bot.cooldowns.setCooldownSource(commandKey, source, bucket, cooldownMs);
-  }
-
   static #validateContextRestrictions(ctx: any) {
     if (ctx.guild && ctx.bot.ops.restrictions?.guildIDs?.has(String(ctx.guild.id))) {
       throw new Errors.RestrictedGuild(ctx, ctx.guild);
@@ -511,19 +477,22 @@ class Utils {
   }
 
   static async #runPreExecution(ctx: any, command: any, group: any) {
-    Utils.#assertRequiredPermissions(
-      ctx,
-      [...(group?.data?.userPermissions ?? []), ...(command.data?.userPermissions ?? [])],
-      [...(group?.data?.botPermissions ?? []), ...(command.data?.botPermissions ?? [])]
-    );
-
-    const canRunPlugins = await Utils.#runPlugins(ctx, command);
-    if (!canRunPlugins) return false;
-
-    const canRunGuards = await Utils.#runPredicates(ctx, [...(group?.data?.guards ?? []), ...(command.data?.guards ?? [])]);
-    if (!canRunGuards) return false;
-
-    await Utils.#applyCooldown(ctx, command);
+    const parent = group?.data;
+    const data = command.data;
+    if (parent?.userPermissions?.length || parent?.botPermissions?.length || data.userPermissions?.length || data.botPermissions?.length) {
+      Utils.#assertRequiredPermissions(ctx,
+        [...(parent?.userPermissions ?? []), ...(data.userPermissions ?? [])],
+        [...(parent?.botPermissions ?? []), ...(data.botPermissions ?? [])]);
+    }
+    if (command.plugins?.length || ctx.bot.loader.globalPlugins.length) {
+      if (!(await Utils.#runPlugins(ctx, command))) return false;
+    }
+    if (parent?.guards?.length || data.guards?.length) {
+      if (!(await Utils.#runPredicates(ctx, [...(parent?.guards ?? []), ...(data.guards ?? [])]))) return false;
+    }
+    if (data.cooldown?.seconds > 0) {
+      await cooldown(data.cooldown.seconds, data.cooldown.bucket || Bucket.User)(ctx);
+    }
     return true;
   }
 
@@ -551,91 +520,36 @@ class Utils {
     }
   }
 
-  static async #resolvePrefix(bot: any, ctx: any, message: any) {
-    const loweredContent = message.content.toLowerCase();
-
-    if (typeof bot.ops.prefix === "string") {
-      return loweredContent.startsWith(bot.ops.prefix.toLowerCase()) ? bot.ops.prefix : null;
-    }
-
-    if (Array.isArray(bot.ops.prefix)) {
-      return bot.ops.prefix.find((prefix: any) => loweredContent.startsWith(prefix.toLowerCase())) || null;
-    }
-
-    if (types_1.isAsyncFunction(bot.ops.prefix) || typeof bot.ops.prefix === "function") {
-      const resolved = await bot.ops.prefix(ctx);
-      if (!resolved) return null;
-
-      if (Array.isArray(resolved)) {
-        return resolved.find((prefix: any) => loweredContent.startsWith(String(prefix).toLowerCase())) || null;
-      }
-
-      const resolvedStr = String(resolved);
-      return loweredContent.startsWith(resolvedStr.toLowerCase()) ? resolvedStr : null;
-    }
-
-    return null;
-  }
-
-  static #matchAlias(target: any, value: any) {
-    const lowered = value.toLowerCase();
-    return target.data.name.toLowerCase() === lowered || (target.data.aliases || []).some((alias: any) => alias.toLowerCase() === lowered);
-  }
-
-  static #resolvePrefixRoute(bot: any, body: any) {
-    const routingTokens = body.trim().split(/\s+/g).filter(Boolean);
-    const trigger = (routingTokens.shift() || "").toLowerCase();
-    if (!trigger) return null;
-
-    const normal =
-      bot.loader.commands.normal?.find((command: any) => Utils.#matchAlias(command, trigger) && command.data.as_prefix) || null;
-
-    const group = bot.loader.commands.group?.find((entry: any) => Utils.#matchAlias(entry, trigger) && entry.data.as_prefix) || null;
-
-    if (group) {
-      const maybeSub = (routingTokens.shift() || "").toLowerCase();
-      const sub =
-        group.data.commands.find((command: any) => Utils.#matchAlias(command, maybeSub) && command.data.as_prefix) ||
-        group.data.commands.find((command: any) => command.data.fallback && command.data.as_prefix) ||
-        null;
-
-      if (sub) {
-        const consumedTokens = maybeSub ? 2 : 1;
-        return { command: sub, group, consumedTokens };
-      }
-    }
-
-    if (!normal) return null;
-    return { command: normal, group: null, consumedTokens: 1 };
-  }
-
   static async handleMessage(bot: Gralonium, message: DJS.Message, isEdit: boolean = false): Promise<void> {
     if (!message || message.author?.bot) return;
 
     if (message.partial) {
       try {
-        await message.fetch();
+        message = (await message.fetch()) ?? message;
       } catch {
         return;
       }
     }
 
-    if (!message.content) return;
+    if (!message.content || message.author?.bot) return;
 
-    const ctx = bot.getContext(message);
-    ctx.isEditedMessage = Boolean(isEdit);
-    Utils.#validateContextRestrictions(ctx);
-
-    const prefix = await Utils.#resolvePrefix(bot, ctx, message);
+    const configured = bot.ops.prefix;
+    let ctx: Context | undefined;
+    if (typeof configured === "function" || bot.ops.restrictions) {
+      ctx = bot.getContext(message);
+      ctx.isEditedMessage = Boolean(isEdit);
+      Utils.#validateContextRestrictions(ctx);
+    }
+    const prefixes = typeof configured === "function" ? await configured.call(bot.ops, ctx!) : configured;
+    const prefix = prefixes && resolvePrefix(message.content, prefixes);
     if (!prefix) return;
 
     const body = message.content.slice(prefix.length).trim();
-    if (!body.length) return;
-
-    const resolved = Utils.#resolvePrefixRoute(bot, body);
+    const resolved = resolvePrefixRoute(bot.loader, body);
     if (!resolved) return;
-
-    const argsBody = Utils.#consumeHeadTokens(body, resolved.consumedTokens);
+    ctx ??= bot.getContext(message);
+    ctx.isEditedMessage = Boolean(isEdit);
+    const { argsBody } = resolved;
     const useQuoted = resolved.command.params?.quoted !== false;
     const args = argsBody.length ? Utils.splitArgs(argsBody, useQuoted, false) : [];
 
@@ -647,114 +561,18 @@ class Utils {
     });
   }
 
-  static #findSlashCommand(bot: any, interaction: any) {
-    const subCommand = interaction.options.getSubcommand(false);
-
-    if (subCommand) {
-      const group = bot.loader.commands.group?.get(interaction.commandName) || null;
-      if (!group?.data?.as_slash) return null;
-
-      const command =
-        group.data.commands.find((entry: any) => entry.data.name === subCommand && entry.data.as_slash) ||
-        group.data.commands.find((entry: any) => entry.data.fallback && entry.data.as_slash) ||
-        null;
-
-      if (!command) return null;
-      return { command, group };
-    }
-
-    const command = bot.loader.commands.normal?.find((entry: any) => entry.data.name === interaction.commandName && entry.data.as_slash) || null;
-    if (!command) return null;
-
-    return { command, group: null };
-  }
-
-  static #extractInteractionLookup(interaction: any) {
-    const checks = [
-      ["isMenuActionItem", "overflowMenu", "customId"],
-      ["isOverflowMenu", "overflowMenu", "customId"],
-      ["isAutocomplete", "autocomplete", "commandName"],
-      ["isButton", "button", "customId"],
-      ["isModalSubmit", "modalSubmit", "customId"],
-      ["isMessageContextMenuCommand", "messageContextMenu", "commandName"],
-      ["isUserContextMenuCommand", "userContextMenu", "commandName"],
-      ["isChannelSelectMenu", "channelSelectMenu", "customId"],
-      ["isMentionableSelectMenu", "mentionableSelectMenu", "customId"],
-      ["isRoleSelectMenu", "roleSelectMenu", "customId"],
-      ["isStringSelectMenu", "stringSelectMenu", "customId"],
-      ["isUserSelectMenu", "userSelectMenu", "customId"],
-    ];
-
-    for (const [guard, typeKey, prop] of checks) {
-      if (typeof interaction[guard] === "function" && interaction[guard]()) {
-        return { typeKey, key: interaction[prop] };
-      }
-    }
-    return null;
-  }
-
-  static #resolveInteractionModule(bot: any, interaction: any) {
-    const target = Utils.#extractInteractionLookup(interaction);
-    if (!target) return null;
-
-    const resolveBucket = (typeKey: any, lookupKey: any = target.key) => {
-      if (!lookupKey) return null;
-      const bucket = bot.loader.interactions?.[typeKey];
-      const exact = bucket?.get?.(lookupKey);
-      if (exact) return exact;
-      return bot.loader.resolvePatternInteraction?.(typeKey, lookupKey, interaction) || null;
-    };
-
-    const direct = resolveBucket(target.typeKey);
-    if (direct) return direct;
-
-    if (target.typeKey === "overflowMenu") {
-      if (interaction.overflowMenuCustomId && interaction.overflowMenuCustomId !== target.key) {
-        const parentMatch = resolveBucket("overflowMenu", interaction.overflowMenuCustomId);
-        if (parentMatch) return parentMatch;
-      }
-      return resolveBucket("button");
-    }
-
-    return null;
-  }
-
-  static async #executeInteractionModule(bot: any, interaction: any, moduleData: any) {
-    if (!moduleData?.code) return;
-
-    if (moduleData.code.length >= 2) {
-      await moduleData.code(bot, interaction);
-      return;
-    }
-
-    await moduleData.code(interaction);
-  }
-
-  static async #runAnyInteractionHooks(bot: any, interaction: any) {
-    for (const callback of bot.loader.interactions.anyInteraction.values()) {
-      if (!callback?.code) continue;
-
-      if (callback.code.length >= 2) {
-        await callback.code(bot, interaction);
-        continue;
-      }
-
-      await callback.code(interaction);
-    }
-  }
-
   static async handleInteraction(bot: Gralonium, rawInteraction: DJS.Interaction): Promise<void> {
     if (!rawInteraction) return;
 
-    const interaction: any = V2Adaptive_js_1.unwrapOverflowFallbackInteraction(rawInteraction as any);
-    const ctx = bot.getContext(interaction);
-    Utils.#validateContextRestrictions(ctx);
+    const interaction: any = unwrapOverflowFallbackInteraction(rawInteraction);
+    const ctx = bot.ops.restrictions ? bot.getContext(interaction) : null;
+    if (ctx) Utils.#validateContextRestrictions(ctx);
 
     if (interaction.isChatInputCommand?.()) {
-      const resolved = Utils.#findSlashCommand(bot, interaction);
+      const resolved = findSlashCommand(bot.loader, interaction);
       if (!resolved) return;
 
-      await Utils.executeCommand(ctx, resolved.command, {
+      await Utils.executeCommand(ctx ?? bot.getContext(interaction), resolved.command, {
         group: resolved.group,
         source: "slash",
         interaction,
@@ -763,24 +581,7 @@ class Utils {
       return;
     }
 
-    if (bot.persistentRouters?.size && typeof interaction.customId === "string") {
-      for (const router of bot.persistentRouters.values()) {
-        if (router.matches(interaction.customId)) {
-          const handled = await router.handle(interaction, bot);
-          if (handled) {
-            await Utils.#runAnyInteractionHooks(bot, interaction);
-            return;
-          }
-        }
-      }
-    }
-
-    const matched = Utils.#resolveInteractionModule(bot, interaction);
-    if (matched) {
-      await Utils.#executeInteractionModule(bot, interaction, matched);
-    }
-
-    await Utils.#runAnyInteractionHooks(bot, interaction);
+    await routeComponent(bot, interaction);
   }
 
   static async runPrefixCommand(ctx: Context, command: Command<Types.Normal>, args: string[], group?: Command<Types.Group>): Promise<void> {
@@ -793,7 +594,7 @@ class Utils {
   }
 
   static async runInteractionCommand(ctx: Context, interaction: DJS.ChatInputCommandInteraction): Promise<void> {
-    const resolved = Utils.#findSlashCommand(ctx.bot, interaction);
+    const resolved = findSlashCommand(ctx.bot.loader, interaction);
     if (!resolved) return;
 
     await Utils.executeCommand(ctx, resolved.command, {
@@ -809,16 +610,17 @@ class Utils {
       return text.trim().split(/ +/g).filter(Boolean);
     }
 
-    const regexp = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[\S]+)/gim;
-    const clean = text.replaceAll(/\r|\n/gm, removeNewLines ? "" : "#ER_BREAK_LINE#");
-    const args = [];
-
+    const regexp = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\S|[\r\n])+/gs;
+    const clean = removeNewLines ? text.replace(/[\r\n]/g, "") : text.replace(/\r/g, "\n");
+    const args: string[] = [];
     let match;
     while ((match = regexp.exec(clean))) {
-      args.push(match[0].replace(/^(['"])(.*)\1$/, "$2").replace(/\\(.)/gim, "$1"));
+      const token = match[0];
+      const quoted = token.length > 1 && (token[0] === '"' || token[0] === "'") && token.at(-1) === token[0];
+      const value = quoted ? token.slice(1, -1) : token;
+      args.push(value.includes("\\") ? value.replace(/\\(.)/gs, "$1") : value);
     }
-
-    return args.map((arg: any) => arg.replaceAll("#ER_BREAK_LINE#", "\n"));
+    return args;
   }
 }
 

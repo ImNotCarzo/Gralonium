@@ -1,7 +1,7 @@
 import { EventEmitter } from "events";
 import { describe, it, expect, vi } from "vitest";
 import { ButtonStyle, MessageFlags } from "discord.js";
-import { ComponentsV2Builder, V2Paginator, V2View } from "../lib/main.js";
+import { ComponentsV2Builder, V2Adaptive, V2Paginator, V2View } from "../lib/main.js";
 import { Confirmator, Paginator } from "../lib/experiments.js";
 
 function createMockCollectorMessage(initialComponents = []) {
@@ -116,6 +116,84 @@ describe("Paginator & Confirmator upgrades", () => {
 });
 
 describe("V2View & V2Paginator", () => {
+  it("slices the current page only, retains the initial list and never drops close", () => {
+    const items = Array.from({ length: 1001 }, (_, i) => `item ${i}`);
+    const slice = vi.spyOn(items, "slice");
+    const pager = new V2Paginator({ items, perPage: 5, initialPage: 999, showFirstLast: true, closeButton: true });
+    expect(slice).toHaveBeenCalledOnce();
+    items.length = 0;
+    expect(pager.totalPages).toBe(201);
+    const json = JSON.stringify(pager.toPayload());
+    expect(json).toContain("item 1000");
+    expect(json).not.toContain("item 999");
+    expect(json).toContain(pager.view.id("close"));
+    expect(json).toContain(pager.view.id("last"));
+    expect(new V2Paginator({ items: [] }).totalPages).toBe(1);
+  });
+
+  it("ignores late setState and stop calls from a replaced session", async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const view = new V2View({ state: { count: 0 }, onEnd: "none", actions: {
+      update: async ({ setState, stop }) => { await gate; setState({ count: 3 }); stop(); },
+    } });
+    view.attach(createMockCollectorMessage().message);
+    const pending = view.handleInteraction(createComponentInteraction(view.id("update")));
+    const current = view.attach(createMockCollectorMessage().message);
+    release();
+    await pending;
+    expect(current.ended).toBe(false);
+    expect(view.state.count).toBe(0);
+    current.stop();
+  });
+
+  it.each(["edit", "update", "static"])("drops an overflow retry after replacing the view (%s)", async mode => {
+    V2Adaptive.reset();
+    const render = () => new ComponentsV2Builder().addSection("Actions", {
+      overflow: menu => menu.addItem({ label: "Run", customId: "run" }),
+    });
+    const view = new V2View({ render, renderStatic: render, onEnd: "static", actions: { run: () => {} } });
+    const first = createMockCollectorMessage().message;
+    const next = createMockCollectorMessage().message;
+    const collector = view.attach(first);
+    const attempt = vi.fn().mockImplementationOnce(async () => {
+      view.attach(next);
+      throw { code: 50035 };
+    });
+    if (mode !== "update") first.edit = attempt;
+    try {
+      if (mode === "static") {
+        collector.stop();
+        await new Promise(resolve => setImmediate(resolve));
+      } else {
+        const update = mode === "update" ? attempt : undefined;
+        await view.handleInteraction(createComponentInteraction(view.id("run"), "owner_1", { update }));
+      }
+      expect(V2Adaptive.getStatus().fallbackCount).toBe(1);
+      expect(attempt).toHaveBeenCalledOnce();
+      expect(next.edit).not.toHaveBeenCalled();
+    } finally {
+      V2Adaptive.reset();
+    }
+  });
+
+  it("retires the previous collector and ignores a late end callback", async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const view = new V2View({ onEnd: "delete", onEndHandler: async () => gate });
+    const first = view.attach(createMockCollectorMessage().message);
+    const next = view.attach(createMockCollectorMessage().message);
+    expect(first.ended).toBe(true);
+    expect(first.listenerCount("collect")).toBe(0);
+    next.stop();
+    const { message } = createMockCollectorMessage();
+    const last = view.attach(message);
+    release();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(message.delete).not.toHaveBeenCalled();
+    last.stop();
+    await vi.waitFor(() => expect(message.delete).toHaveBeenCalledOnce());
+  });
   it("routes scoped IDs, updates owner state, and spawns interactive ephemeral-view for third parties", async () => {
     const view = new V2View({
       authorId: "owner_1",

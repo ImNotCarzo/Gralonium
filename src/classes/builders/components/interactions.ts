@@ -177,6 +177,9 @@ export function createButton(input: any, customIdArg?: any, styleArg?: any, urlA
     return input;
   }
 
+  if (Array.isArray(input)) {
+    [input, customIdArg, styleArg, urlArg, extraArg] = input;
+  }
   const cfg =
     input && typeof input === "object"
       ? input
@@ -303,8 +306,6 @@ export function addButtons(
               : options.overflowFallback,
           fallbackPlaceholder: entryItem.overflowPlaceholder ?? options.overflowPlaceholder ?? entryItem.placeholder ?? options.placeholder,
         });
-      } else if (Array.isArray(item)) {
-        rowItems.push({ kind: "button", component: createButton(item[0], item[1], item[2], item[3], item[4]) });
       } else {
         rowItems.push({ kind: "button", component: createButton(item) });
       }

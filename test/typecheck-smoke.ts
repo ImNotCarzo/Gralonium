@@ -224,6 +224,7 @@ const _nativeOverflow = new OverflowMenuBuilder({
 });
 const _nativeCollapsible = new CollapsibleBuilder({ items: [{ label: "Open", components: [{ type: 10, content: "hi" }] }] });
 const _nativePicker = new ColorPickerBuilder({ custom_id: "cp", default: 0x5865f2 });
+const _confirmCard = ComponentsV2Builder.confirm({ confirmId: "y", cancelId: "n", title: "Confirm?" });
 const _v2Collapsible = new V2CollapsibleBuilder().addItem("Note", "Text").toJSON();
 const _v2Modal = new V2ModalBuilder({ customId: "m1", title: "Modal" })
   .addTextInput({ label: "Name", customId: "name" })

@@ -1,4 +1,16 @@
 import type { ContainerBuilder } from "discord.js";
+import type { ComponentsV2Builder } from "../ComponentsV2Builder.js";
+
+// The public builder supplies its constructor once. Internal templates and
+// standalone collapsibles can then create children without importing their parent.
+let Builder: typeof ComponentsV2Builder;
+export function initBuilderClass(ctor: typeof ComponentsV2Builder) {
+  Builder = ctor;
+}
+
+export function createBuilder(...args: ConstructorParameters<typeof ComponentsV2Builder>): ComponentsV2Builder {
+  return new Builder(...args);
+}
 
 /**
  * Internal container descriptor tracked by the builder until serialization.

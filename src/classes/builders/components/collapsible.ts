@@ -1,6 +1,7 @@
 import type { APICollapsibleComponent, APICollapsibleItem } from "discord.js";
 import type { ComponentsV2Builder } from "../ComponentsV2Builder.js";
 import * as discord_js_1 from "discord.js";
+import { createBuilder } from "./state.js";
 import * as helpers_js_1 from "./helpers.js";
 export interface V2CollapsibleItemOptions {
   label?: string;
@@ -188,8 +189,7 @@ class V2CollapsibleBuilder {
     if (this.#subBuilderFactory) {
       return this.#subBuilderFactory();
     }
-    const { ComponentsV2Builder } = require("../ComponentsV2Builder.js");
-    const sub = new ComponentsV2Builder({ safeMentions: true });
+    const sub = createBuilder({ safeMentions: true });
     sub.outside();
     return sub;
   }

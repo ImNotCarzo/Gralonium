@@ -38,6 +38,35 @@ function makeAsyncStore() {
 }
 
 describe("Cooldowns", () => {
+  it("amortizes sweeps during a burst but expires exactly and reclaims idle entries on writes", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    try {
+      const cd = new Cooldowns({});
+      const sweep = vi.spyOn(cd.store, "sweep");
+      for (let i = 0; i < 5000; i++) await cd.setCooldownSource("cmd", String(i), Bucket.User, 250);
+      expect(sweep.mock.calls.length).toBeLessThan(10);
+      expect(cd.track.size).toBe(5000);
+      clock.mockReturnValue(1_250);
+      expect(await cd.check("cmd", "0", 250, Bucket.User)).toBeNull();
+      expect(cd.track.size).toBe(4999);
+      clock.mockReturnValue(2_000);
+      await cd.setCooldownSource("cmd", "new", Bucket.User, 500);
+      expect([...cd.track.keys()]).toEqual(["cmd#USER#new"]);
+    } finally { clock.mockRestore(); }
+  });
+
+  it("serializes simultaneous claims per key and recovers after a backend failure", async () => {
+    const store = makeAsyncStore();
+    const cooldowns = new Cooldowns({}, { store });
+    const claim = id => cooldowns.acquire("ping", id, 60000, Bucket.User);
+    const result = await Promise.all([claim("a"), claim("a"), claim("b"), claim("a")]);
+    expect(result.map(ms => ms > 0)).toEqual([false, true, false, true]);
+    expect(store.calls.set).toBe(2);
+    vi.spyOn(store, "get").mockRejectedValueOnce(new Error("offline"));
+    const [first, next] = await Promise.allSettled([claim("c"), claim("c")]);
+    expect(first.reason.message).toBe("offline");
+    expect(next.value).toBe(0);
+  });
   it("exposes Bucket values and resolves keys/sources", () => {
     expect(Bucket.Member).toBe("MEMBER");
     expect(Bucket.User).toBe("USER");

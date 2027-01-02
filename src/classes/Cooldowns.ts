@@ -1,6 +1,6 @@
-import { Gralonium } from "./Client.js";
+import type { Gralonium } from "./Client.js";
 import { Collection } from "discord.js";
-import * as discord_js_1 from "discord.js";
+
 export enum Bucket {
   Member = "MEMBER",
   User = "USER",
@@ -30,7 +30,7 @@ export interface CooldownsOptions {
  * Default in-memory store. Entries are lost on restart and are not shared between shards/processes.
  */
 export class MemoryCooldownStore implements CooldownStore {
-  track: Collection<string, CooldownEntry> = new discord_js_1.Collection();
+  track: Collection<string, CooldownEntry> = new Collection();
 
   get size(): number {
     return this.track.size;
@@ -64,6 +64,9 @@ class Cooldowns {
   bot: Gralonium;
   store: CooldownStore;
   sweepThreshold: number;
+  #nextSweepSize = 0;
+  #nextSweepTime = 0;
+  #pending = new Map<string, Promise<number>>();
   #memoryTrack: Collection<string, CooldownEntry> | null = null;
 
   constructor(bot: Gralonium, options: CooldownsOptions = {}) {
@@ -77,7 +80,7 @@ class Cooldowns {
    */
   get track(): Collection<string, CooldownEntry> {
     if (this.store instanceof MemoryCooldownStore) return this.store.track;
-    if (!this.#memoryTrack) this.#memoryTrack = new discord_js_1.Collection();
+    if (!this.#memoryTrack) this.#memoryTrack = new Collection();
     return this.#memoryTrack;
   }
 
@@ -140,15 +143,39 @@ class Cooldowns {
 
   async setCooldownSource(command: string, id: string, bucket: Bucket, time: number): Promise<void> {
     const now = Date.now();
-    const size = typeof this.store.size === "number" ? this.store.size : 0;
-    if (size >= this.sweepThreshold) {
-      this.sweep(now);
+    const size = this.store.size ?? 0;
+    // Back off full scans as the live set grows. A quiet store is swept on
+    // the next write after one second; reads always enforce exact expiration.
+    if (size >= this.sweepThreshold && (size >= this.#nextSweepSize || now >= this.#nextSweepTime)) {
+      const cleared = this.sweep(now);
+      const remaining = Math.max(0, size - cleared);
+      this.#nextSweepSize = remaining + Math.max(1, Math.ceil(remaining / 2));
+      this.#nextSweepTime = now + 1000;
     }
 
     await this.store.set(this.#key(command, id, bucket), {
       startedAt: now,
       expiresAt: now + time,
     });
+  }
+
+  /** Check and reserve one bucket within this instance. Independent keys never wait on each other. */
+  async acquire(command: string, id: string, time: number, bucket: Bucket): Promise<number> {
+    const key = this.#key(command, id, bucket);
+    const reserve = async () => {
+      const active = await this.check(command, id, time, bucket);
+      if (active) return active.left;
+      await this.setCooldownSource(command, id, bucket, time);
+      return 0;
+    };
+    const previous = this.#pending.get(key);
+    const current = previous ? previous.then(reserve, reserve) : reserve();
+    this.#pending.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (this.#pending.get(key) === current) this.#pending.delete(key);
+    }
   }
 
   async check(command: string, id: string, cooldown: number, bucket: Bucket): Promise<{ command: string; id: string; time: number; bucket: Bucket; left: number; } | null> {
