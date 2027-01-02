@@ -427,7 +427,8 @@ describe("gralonium v0.5.0: Raw 25/26 interaction bridge & V2PersistentRouter", 
       `const { createPersistentRouter } = require("${libPath}");\nconst r = createPersistentRouter("ticket").on("close", async () => {});\nexports.data = r;\n`
     );
 
-    await bot.loader.load(dir);
+    const [loadedRouter] = await bot.loader.load(dir);
+    expect(loadedRouter).toBe(bot.persistentRouters.get("ticket"));
     expect(bot.persistentRouters.has("ticket")).toBe(true);
     expect(bot.persistentRouters.has("drama")).toBe(true);
 

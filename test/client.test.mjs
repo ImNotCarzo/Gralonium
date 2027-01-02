@@ -18,6 +18,44 @@ function makeBot(options = {}) {
 }
 
 describe("Gralonium autoSync", () => {
+  it("dispatches a process error once even when the handler reconnects", async () => {
+    const before = new Set(process.listeners("unhandledRejection"));
+    const bot = makeBot({ bindProcessHandlers: true });
+    try {
+      await bot.login("fake");
+      const dispatch = process.listeners("unhandledRejection").find(fn => !before.has(fn));
+      const handler = vi.fn().mockImplementationOnce(() => bot.login("retry"));
+      bot.on("frameworkError", handler);
+      dispatch(new Error("reconnect"));
+      await handler.mock.results[0].value;
+      expect(handler).toHaveBeenCalledOnce();
+      expect(loginSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      await bot.destroy();
+    }
+  });
+
+  it("blocks overlapping logins until discord.js finishes cleanup and allows retry", async () => {
+    const bot = makeBot({ autoSync: true });
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    loginSpy.mockImplementationOnce(async function () {
+      await gate;
+      await this.destroy();
+      throw new Error("gateway failed");
+    });
+    const first = bot.login("first");
+    await expect(bot.login("overlap")).rejects.toThrow(/already in progress/);
+    expect(loginSpy).toHaveBeenCalledOnce();
+    expect(bot.listenerCount(Events.ClientReady)).toBe(1);
+    release();
+    await expect(first).rejects.toThrow("gateway failed");
+    expect(bot.listenerCount(Events.ClientReady)).toBe(0);
+    await expect(bot.login("retry")).resolves.toBe("ok");
+    expect(bot.listenerCount(Events.ClientReady)).toBe(1);
+    await bot.destroy();
+  });
+
   it("does not accumulate session listeners on repeated logins, errors or destroy", async () => {
     const before = ["uncaughtException", "unhandledRejection"].map(event => [event, process.listenerCount(event)]);
     const bot = makeBot({ bindProcessHandlers: true, debug: true, autoSync: true });

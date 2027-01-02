@@ -44,7 +44,7 @@ class Gralonium extends Client {
   persistentRouters: Map<string, V2PersistentRouter> = new Map();
   ops: GraloniumOptions;
   #coreListenersBound = false;
-  #session = 0;
+  #loggingIn = false;
 
   constructor(options: GraloniumOptions) {
     if (!options || typeof options !== "object") {
@@ -157,7 +157,8 @@ class Gralonium extends Client {
   }
 
   static #dispatch = (error: unknown) => {
-    for (const client of Gralonium.#boundClients) client.handleFrameworkError(error);
+    // A frameworkError listener can reconnect and reinsert its client during dispatch.
+    for (const client of [...Gralonium.#boundClients]) client.handleFrameworkError(error);
   };
 
   #autoSync = async () => {
@@ -195,9 +196,11 @@ class Gralonium extends Client {
   }
 
   async login(token: string): Promise<string> {
-    const session = ++this.#session;
-    this.#unbindSession();
+    // discord.js calls this.destroy() on connection failure, so sessions must not overlap.
+    if (this.#loggingIn) throw new Error("[Gralonium] Login already in progress.");
+    this.#loggingIn = true;
     try {
+      this.#unbindSession();
       this.#bindCoreListeners();
       this.#registerHelpCommand();
       if (this.ops.autoSync === true) this.once(Events.ClientReady, this.#autoSync);
@@ -211,8 +214,10 @@ class Gralonium extends Client {
       }
       return await super.login(token);
     } catch (error) {
-      if (session === this.#session) this.#unbindSession();
+      this.#unbindSession();
       throw error;
+    } finally {
+      this.#loggingIn = false;
     }
   }
 

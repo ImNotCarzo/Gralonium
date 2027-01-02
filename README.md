@@ -103,6 +103,8 @@ See the full step-by-step walkthrough in **[Tu primer bot completo](https://redb
 
 ## Key client options (`v0.7`)
 
+Await `client.login(token)` before retrying. A second login on the same client while the first is pending rejects without changing the active listeners.
+
 | Option | Type | Notes |
 | --- | --- | --- |
 | `intents` | `GatewayIntentBits[]` | Required by discord.js. |

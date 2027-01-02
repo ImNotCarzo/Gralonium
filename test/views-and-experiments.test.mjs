@@ -1,7 +1,7 @@
 import { EventEmitter } from "events";
 import { describe, it, expect, vi } from "vitest";
 import { ButtonStyle, MessageFlags } from "discord.js";
-import { ComponentsV2Builder, V2Paginator, V2View } from "../lib/main.js";
+import { ComponentsV2Builder, V2Adaptive, V2Paginator, V2View } from "../lib/main.js";
 import { Confirmator, Paginator } from "../lib/experiments.js";
 
 function createMockCollectorMessage(initialComponents = []) {
@@ -145,6 +145,36 @@ describe("V2View & V2Paginator", () => {
     expect(current.ended).toBe(false);
     expect(view.state.count).toBe(0);
     current.stop();
+  });
+
+  it.each(["edit", "update", "static"])("drops an overflow retry after replacing the view (%s)", async mode => {
+    V2Adaptive.reset();
+    const render = () => new ComponentsV2Builder().addSection("Actions", {
+      overflow: menu => menu.addItem({ label: "Run", customId: "run" }),
+    });
+    const view = new V2View({ render, renderStatic: render, onEnd: "static", actions: { run: () => {} } });
+    const first = createMockCollectorMessage().message;
+    const next = createMockCollectorMessage().message;
+    const collector = view.attach(first);
+    const attempt = vi.fn().mockImplementationOnce(async () => {
+      view.attach(next);
+      throw { code: 50035 };
+    });
+    if (mode !== "update") first.edit = attempt;
+    try {
+      if (mode === "static") {
+        collector.stop();
+        await new Promise(resolve => setImmediate(resolve));
+      } else {
+        const update = mode === "update" ? attempt : undefined;
+        await view.handleInteraction(createComponentInteraction(view.id("run"), "owner_1", { update }));
+      }
+      expect(V2Adaptive.getStatus().fallbackCount).toBe(1);
+      expect(attempt).toHaveBeenCalledOnce();
+      expect(next.edit).not.toHaveBeenCalled();
+    } finally {
+      V2Adaptive.reset();
+    }
   });
 
   it("retires the previous collector and ignores a late end callback", async () => {

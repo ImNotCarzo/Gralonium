@@ -406,20 +406,19 @@ class V2View<S = Record<string, any>> {
       return;
     }
 
+    const message = this.#message;
     const nextPayload = this.toPayload({ ephemeral: this.#isEphemeral });
-    if (typeof interaction.update === "function") {
-      await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
-        nextPayload,
-        (p: any) => interaction.update(p),
-        { ephemeral: this.#isEphemeral }
-      );
-    } else if (this.#message?.editable) {
-      await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
-        nextPayload,
-        (p: any) => this.#message.edit(p),
-        { ephemeral: this.#isEphemeral }
-      );
-    }
+    const canUpdate = typeof interaction.update === "function";
+    if (!canUpdate && !message?.editable) return;
+    await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
+      nextPayload,
+      (p: any) => {
+        // Recheck on every attempt, including the retry after an overflow rejection.
+        if (collector !== this.#collector || this.#stopped) return Promise.resolve();
+        return canUpdate ? interaction.update(p) : message.edit(p);
+      },
+      { ephemeral: this.#isEphemeral }
+    );
   }
 
   async #runEndBehavior(reason: any) {
@@ -443,11 +442,12 @@ class V2View<S = Record<string, any>> {
     }
 
     if (this.#onEnd === "static") {
-      if (this.#renderStatic && this.#message.editable) {
+      const message = this.#message;
+      if (this.#renderStatic && message.editable) {
         const staticPayload = this.toPayload({ static: true, isEnded: true, ephemeral: this.#isEphemeral });
         await V2Adaptive_js_1.V2Adaptive.executeWithFallback(
           staticPayload,
-          (p: any) => this.#message.edit(p),
+          (p: any) => collector === this.#collector ? message.edit(p) : Promise.resolve(),
           { static: true, isEnded: true, ephemeral: this.#isEphemeral } as any
         ).catch(() => null);
         return;

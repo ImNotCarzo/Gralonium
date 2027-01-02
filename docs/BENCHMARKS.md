@@ -15,4 +15,4 @@ Offline comparison against `064e2ed` on Windows, Node 24.23.0, using the same in
 
 Run `npm ci` and `npm run bench` in the repository. To compare a second checkout with its own dependencies installed, build both and run `node --expose-gc scripts/benchmark.cjs <path-to-other-checkout>/lib/main.js` in a fresh process. Keep the same Node and discord.js versions. Do not use these numbers as CI thresholds: high concurrency, network delays and Discord caching are outside this test.
 
-The tarball contains four more internal modules with declarations and maps. On this build it grew from 175,756 to 178,908 bytes compressed, but shrank from 970,328 to 925,842 bytes unpacked (not counting dependencies). Gralonium no longer directly installs its own version of Shapeshift. discord.js is still required as a peer.
+The tarball contains four more internal modules with declarations and maps. On this build it grew from 175,756 to 179,386 bytes compressed, but shrank from 970,328 to 927,503 bytes unpacked (not counting dependencies). Gralonium no longer directly installs its own version of Shapeshift. discord.js is still required as a peer.

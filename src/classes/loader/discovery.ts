@@ -25,6 +25,11 @@ async function discover(dir: string, files: string[]) {
   }
 }
 
+function isDirectModule(item: any): boolean {
+  return item instanceof V2PersistentRouter || item?.data instanceof GroupBuilder ||
+    (typeof item?.code === "function" && Boolean(item.data || item.name));
+}
+
 function normalize(item: any) {
   if (!item || typeof item !== "object") return null;
   if (item instanceof V2PersistentRouter) return item;
@@ -59,8 +64,10 @@ export async function collectModules(dir: string, reload: boolean) {
     // Support both exports.data = { data, code } and module.exports = { data, code }.
     const exported = exports?.default ?? exports;
     const data = exports?.data ?? exported?.data;
-    const direct = exported instanceof V2PersistentRouter || Array.isArray(exported) ||
-      exported?.data instanceof GroupBuilder || (typeof exported?.code === "function" && (exported.data || exported.name));
+    // Helper files can export arbitrary arrays; only infer a batch for module-shaped entries.
+    const direct = Array.isArray(exported)
+      ? exported.every(item => isDirectModule(item) || item?.data instanceof V2PersistentRouter)
+      : isDirectModule(exported);
     const mod = direct ? exported : data;
     if (!mod) continue;
     for (const item of Array.isArray(mod) ? mod : [mod]) {

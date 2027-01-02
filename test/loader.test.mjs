@@ -98,6 +98,19 @@ describe("Loader loading, ESM, duplicates and reload", () => {
     await bot.destroy();
   });
 
+  it("distinguishes direct module arrays from helpers and validates explicit batches", async () => {
+    const dir = makeTempDir();
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    fs.writeFileSync(path.join(dir, "settings.cjs"), `module.exports = [{name:'setting', value:42}];`);
+    fs.writeFileSync(path.join(dir, "events.cjs"), `module.exports = [{name:'testEvent', code:async()=>{}}];`);
+    await expect(bot.load(dir)).resolves.toHaveLength(1);
+    expect(bot.listenerCount("testEvent")).toBe(1);
+    fs.writeFileSync(path.join(dir, "bad.cjs"), `exports.data = [{name:'invalid'}];`);
+    await expect(bot.load(dir, true)).rejects.toThrow(/missing data builder/);
+    expect(bot.listenerCount("testEvent")).toBe(1);
+    await bot.destroy();
+  });
+
   it("evicts deleted CommonJS entries and accepts direct groups without code", async () => {
     const dir = makeTempDir();
     const bot = new Gralonium({ intents: [], prefix: "!" });
