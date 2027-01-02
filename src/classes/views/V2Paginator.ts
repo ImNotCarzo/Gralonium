@@ -70,17 +70,6 @@ export interface V2PaginatorOptions<T = any> {
   closeButton?: boolean | V2PaginatorButtonConfig;
   closeReason?: string;
 }
-function chunkItems(items: any, perPage: any) {
-  const size = Math.max(1, Number(perPage) || 10);
-  if (!Array.isArray(items) || items.length === 0) {
-    return [[]];
-  }
-  const chunks = [];
-  for (let i = 0; i < items.length; i += size) {
-    chunks.push(items.slice(i, i + size));
-  }
-  return chunks;
-}
 
 /**
  * Interactive Components V2 paginator built atop `V2View`.
@@ -89,7 +78,8 @@ function chunkItems(items: any, perPage: any) {
  * and automatic ephemeral third-party cloning when `thirdPartyMode: "ephemeral-view"`.
  */
 class V2Paginator<T = any> {
-  #pages;
+  #pages?: T[];
+  #items?: T[];
   #perPage;
   #totalItems;
   #wrap;
@@ -97,21 +87,24 @@ class V2Paginator<T = any> {
   #options;
 
   constructor(options: V2PaginatorOptions<T> = {}) {
-    this.#options = options;
-    this.#perPage = Math.max(1, Number(options.perPage) || 10);
+    // Do not retain the source array alongside the snapshot.
+    const { items: sourceItems, closeReason, ...presentation } = options;
+    this.#options = presentation;
+    this.#perPage = Math.max(1, Math.floor(Number(options.perPage) || 10));
     this.#wrap = options.wrap !== false;
 
     if (Array.isArray(options.pages) && options.pages.length > 0) {
       this.#pages = options.pages;
       this.#totalItems = options.totalItems ?? options.pages.length;
     } else {
-      const items = Array.isArray(options.items) ? options.items : [];
+      const items = Array.isArray(sourceItems) ? sourceItems : [];
       this.#totalItems = items.length;
-      this.#pages = chunkItems(items, this.#perPage);
+      // Snapshot membership once, but materialize only the page being rendered.
+      this.#items = items.slice();
     }
 
-    const totalPages = this.#pages.length;
-    const initialPage = Math.min(Math.max(0, Number(options.initialPage) || 0), totalPages - 1);
+    const totalPages = this.totalPages;
+    const initialPage = Math.min(Math.max(0, Math.floor(Number(options.initialPage) || 0)), totalPages - 1);
 
     this.#view = new V2View({
       idPrefix: options.idPrefix,
@@ -146,8 +139,8 @@ class V2Paginator<T = any> {
         last: ({ setState }: any) => {
           setState({ pageIndex: totalPages - 1 });
         },
-        close: ({ view }: any) => {
-          view.stop(options.closeReason || "closed");
+        close: ({ stop }: any) => {
+          stop(closeReason || "closed");
         },
       },
     });
@@ -162,7 +155,7 @@ class V2Paginator<T = any> {
   }
 
   get totalPages() {
-    return this.#pages.length;
+    return this.#pages?.length ?? Math.max(1, Math.ceil(this.#totalItems / this.#perPage));
   }
 
   get collector() {
@@ -174,7 +167,7 @@ class V2Paginator<T = any> {
   }
 
   #buildControls(view: any, pageIndex: any, isEnded: any) {
-    const totalPages = this.#pages.length;
+    const totalPages = this.totalPages;
     const disabledAll = Boolean(isEnded);
     const prevDisabled = disabledAll || totalPages <= 1 || (!this.#wrap && pageIndex <= 0);
     const nextDisabled = disabledAll || totalPages <= 1 || (!this.#wrap && pageIndex >= totalPages - 1);
@@ -203,7 +196,9 @@ class V2Paginator<T = any> {
       disabled: prevDisabled,
     });
 
-    if (this.#options.showPageIndicator !== false) {
+    // Keep the close action when all six controls would exceed a single row.
+    const fullRow = this.#options.showFirstLast && totalPages > 2 && closeCfg;
+    if (this.#options.showPageIndicator !== false && !fullRow) {
       buttons.push({
         label:
           typeof this.#options.pageIndicatorFormatter === "function"
@@ -248,9 +243,10 @@ class V2Paginator<T = any> {
   }
 
   #renderPage({ state, view, isEnded, isEphemeral }: any) {
-    const totalPages = this.#pages.length;
-    const pageIndex = Math.min(Math.max(0, state.pageIndex || 0), totalPages - 1);
-    const pageData = this.#pages[pageIndex];
+    const totalPages = this.totalPages;
+    const pageIndex = Math.min(Math.max(0, Math.floor(state.pageIndex || 0)), totalPages - 1);
+    const startIndex = pageIndex === 0 ? 0 : pageIndex * this.#perPage;
+    const pageData = this.#pages ? this.#pages[pageIndex] : this.#items!.slice(startIndex, startIndex + this.#perPage);
     const controls = this.#buildControls(view, pageIndex, isEnded);
 
     if (typeof this.#options.renderPage === "function") {
@@ -260,7 +256,7 @@ class V2Paginator<T = any> {
         pageNumber: pageIndex + 1,
         totalPages,
         totalItems: this.#totalItems,
-        startIndex: pageIndex * this.#perPage,
+        startIndex,
         items: Array.isArray(pageData) ? pageData : undefined,
         controls: controls as any,
         view,
@@ -299,7 +295,7 @@ class V2Paginator<T = any> {
       items: listItems,
       renderItem: this.#options.renderItem,
       numbered: this.#options.numbered,
-      startIndex: pageIndex * this.#perPage,
+      startIndex,
       emptyText: this.#options.emptyText,
       page: pageIndex + 1,
       totalPages,

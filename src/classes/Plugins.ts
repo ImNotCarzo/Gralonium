@@ -1,14 +1,11 @@
-import { Context } from "./Context.js";
-import { ChannelType, PermissionsString } from "discord.js";
-import { Bucket } from "./Cooldowns.js";
-import { AsyncFunction } from "./Loader.js";
-import * as discord_js_1 from "discord.js";
-import * as tslib_1 from "tslib";
+import type { Context } from "./Context.js";
+import { ChannelType, type PermissionsString } from "discord.js";
+import { Bucket, Cooldowns } from "./Cooldowns.js";
+import type { AsyncFunction } from "./Loader.js";
 import * as Errors from "./Errors.js";
-import * as Cooldowns_js_1 from "./Cooldowns.js";
 
 function isGuild(ctx: Context): boolean {
-  if (ctx.channel?.type === discord_js_1.ChannelType.DM) throw new Errors.GuildOnly(ctx);
+  if (ctx.channel?.type === ChannelType.DM) throw new Errors.GuildOnly(ctx);
   return true;
 }
 
@@ -62,14 +59,12 @@ function hasPerms(...permissions: PermissionsString[]): (ctx: Context) => boolea
 
 function cooldown(seconds: number, bucket: Bucket): (ctx: Context) => Promise<boolean> {
   return async function (ctx: any) {
-    const source = Cooldowns_js_1.Cooldowns.resolveSource(ctx, bucket);
+    const source = Cooldowns.resolveSource(ctx, bucket);
     const cooldownInMs = 1000 * seconds;
-    const commandKey = Cooldowns_js_1.Cooldowns.resolveKey(ctx.command, ctx.parent);
+    const commandKey = Cooldowns.resolveKey(ctx.command, ctx.parent);
 
-    const active = await ctx.bot.cooldowns.check(commandKey, source, cooldownInMs, bucket);
-    if (active) throw new Errors.CommandInCooldown(ctx, active.left);
-
-    await ctx.bot.cooldowns.setCooldownSource(commandKey, source, bucket, cooldownInMs);
+    const left = await ctx.bot.cooldowns.acquire(commandKey, source, cooldownInMs, bucket);
+    if (left > 0) throw new Errors.CommandInCooldown(ctx, left);
     return true;
   };
 }

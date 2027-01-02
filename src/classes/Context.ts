@@ -3,7 +3,6 @@ import * as P from "./builders/ParamsBuilder.js";
 import type { ColorResolvable, ComponentsV2Builder, V2BuiltPayload } from "./builders/ComponentsV2Builder.js";
 import { Gralonium } from "./Client.js";
 import * as DJS from "discord.js";
-import * as tslib_1 from "tslib";
 import * as ComponentsV2Builder_js_1 from "./builders/ComponentsV2Builder.js";
 import * as helpers_js_1 from "./builders/components/helpers.js";
 import * as V2Adaptive_js_1 from "./views/V2Adaptive.js";

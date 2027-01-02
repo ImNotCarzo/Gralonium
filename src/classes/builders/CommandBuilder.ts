@@ -1,5 +1,4 @@
 import type { ApplicationIntegrationType, InteractionContextType } from "discord.js";
-import * as shapeshift_1 from "@sapphire/shapeshift";
 export type LocalizationMap = Record<string, string>;
 export interface CommandDataBuilder {
   name: string;
@@ -22,19 +21,24 @@ export interface CommandDataBuilder {
   descriptionLocalizations?: LocalizationMap;
   description_localizations?: LocalizationMap;
 }
-const memberPermissionPredicate = shapeshift_1.s
-  .union(shapeshift_1.s.bigint.transform((value: any) => value.toString()), shapeshift_1.s.number.safeInt.transform((value: any) => value.toString()), shapeshift_1.s.string.regex(/^\d+$/))
-  .nullish;
-const permissionStringPredicate = shapeshift_1.s.string.lengthGreaterThan(0);
-const permissionArrayPredicate = shapeshift_1.s.array(permissionStringPredicate);
 
 function validateDefaultMemberPermissions(permissions: unknown): string | null | undefined {
-  return memberPermissionPredicate.parse(permissions);
+  if (permissions == null) return permissions;
+  if (typeof permissions === "bigint" || Number.isSafeInteger(permissions)) return String(permissions);
+  if (typeof permissions === "string" && /^\d+$/.test(permissions)) return permissions;
+  throw new TypeError("Expected a permission bitfield (bigint, safe integer or decimal string).");
 }
 
-// Valida que la lista de permisos sea un arreglo de cadenas no vacías.
-function validatePermissionList(permissions: any) {
-  return permissionArrayPredicate.parse(permissions);
+function validatePermissionList(permissions: unknown): string[] {
+  if (!Array.isArray(permissions)) throw new TypeError("Expected an array of permissions.");
+  const validated: string[] = [];
+  for (const permission of permissions) {
+    if (typeof permission !== "string" || !permission.length) {
+      throw new TypeError("Expected a non-empty permission string.");
+    }
+    validated.push(permission);
+  }
+  return validated;
 }
 
 function normalizeLocaleMap(map: any, maxLength: any) {
@@ -93,8 +97,8 @@ class CommandBuilder {
     this.as_slash = options?.as_slash ?? true;
     this.guildOnly = options?.guildOnly;
     this.defaultMemberPermissions = options?.defaultMemberPermissions;
-    this.userPermissions = permissionArrayPredicate.parse(options?.userPermissions ?? []);
-    this.botPermissions = permissionArrayPredicate.parse(options?.botPermissions ?? []);
+    this.userPermissions = validatePermissionList(options?.userPermissions ?? []);
+    this.botPermissions = validatePermissionList(options?.botPermissions ?? []);
     this.guards = options?.guards ?? [];
     this.cooldown = options?.cooldown;
     this.integrationTypes = options?.integrationTypes;
@@ -141,12 +145,12 @@ class CommandBuilder {
   }
 
   setUserPermissions(...permissions: string[]): CommandBuilder {
-    this.userPermissions = permissionArrayPredicate.parse(permissions);
+    this.userPermissions = validatePermissionList(permissions);
     return this;
   }
 
   setBotPermissions(...permissions: string[]): CommandBuilder {
-    this.botPermissions = permissionArrayPredicate.parse(permissions);
+    this.botPermissions = validatePermissionList(permissions);
     return this;
   }
 

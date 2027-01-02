@@ -1,4 +1,5 @@
 import fs from "fs";
+import { createRequire } from "node:module";
 import os from "os";
 import path from "path";
 import { pathToFileURL } from "url";
@@ -53,6 +54,97 @@ function writeEvent(dir, filename, eventName) {
 }
 
 describe("Loader loading, ESM, duplicates and reload", () => {
+  it("validates the full batch before publishing or replacing listeners and commands", async () => {
+    const dir = makeTempDir();
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    writeEvent(dir, "a.js", "pingEvent");
+    writeCommand(dir, "b.js", "ping");
+    const duplicate = writeCommand(dir, "c.js", "ping");
+    await expect(bot.load(dir)).rejects.toThrow(/Duplicate/);
+    expect(bot.listenerCount("pingEvent")).toBe(0);
+    expect(bot.loader.commands.normal).toBeNull();
+    fs.unlinkSync(duplicate);
+    await bot.load(dir);
+    const original = bot.loader.commands.normal.get("ping");
+    const listener = bot.listeners("pingEvent")[0];
+    fs.writeFileSync(duplicate, "exports.data = { bad: true };");
+    await expect(bot.load(dir, true)).rejects.toThrow(/missing data/);
+    expect(bot.loader.commands.normal.get("ping")).toBe(original);
+    expect(bot.listeners("pingEvent")).toEqual([listener]);
+    fs.writeFileSync(duplicate, "throw new Error('broken import');");
+    await expect(bot.load(dir, true)).rejects.toThrow("broken import");
+    expect(bot.listeners("pingEvent")).toEqual([listener]);
+    fs.unlinkSync(duplicate);
+    writeCommand(dir, "b.js", "pong");
+    await bot.load(dir, true);
+    expect([...bot.loader.commands.normal.keys()]).toEqual(["pong"]);
+    expect(bot.listenerCount("pingEvent")).toBe(1);
+    await bot.destroy();
+  });
+
+  it("accepts the quick-start export, ESM default and nested modules only once", async () => {
+    const dir = makeTempDir();
+    const nested = path.join(dir, "nested");
+    fs.mkdirSync(nested);
+    fs.writeFileSync(path.join(nested, "ping.cjs"), `const {CommandBuilder} = require(${JSON.stringify(libRequirePath)});
+      module.exports = { data: new CommandBuilder({name:'ping'}), code: async () => {} };`);
+    fs.writeFileSync(path.join(dir, "pong.mjs"), `import g from ${JSON.stringify(libFileUrl)};
+      export default {data: new g.CommandBuilder({name:'pong'}), code: async () => {}};`);
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    const results = await Promise.allSettled([bot.load(dir), bot.load(dir + path.sep)]);
+    expect(results.map(x => x.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect([...bot.loader.commands.normal.keys()]).toEqual(["ping", "pong"]);
+    await expect(bot.load(path.join(dir, "missing"))).rejects.toThrow(/Path not found/);
+    await bot.destroy();
+  });
+
+  it("evicts deleted CommonJS entries and accepts direct groups without code", async () => {
+    const dir = makeTempDir();
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    const file = path.join(dir, "group.cjs");
+    fs.writeFileSync(file, `const {GroupBuilder} = require(${JSON.stringify(libRequirePath)});
+      module.exports = {data: new GroupBuilder({name:'tools'})};`);
+    const load = createRequire(import.meta.url);
+    const key = load.resolve(file);
+    await bot.load(dir);
+    expect(bot.loader.commands.group.has("tools")).toBe(true);
+    expect(load.cache[key]).toBeDefined();
+    fs.unlinkSync(file);
+    await bot.load(dir, true);
+    expect(load.cache[key]).toBeUndefined();
+    expect(bot.loader.commands.group.size).toBe(0);
+    await bot.destroy();
+  });
+
+  it("serializes concurrent reloads even when an ESM module awaits I/O", async () => {
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    const dir = makeTempDir();
+    const file = path.join(dir, "event.mjs");
+    const trace = path.join(dir, "trace.txt");
+    fs.writeFileSync(file, `import fs from 'node:fs';
+      const file = ${JSON.stringify(trace)};
+      fs.appendFileSync(file,'start ');
+      await new Promise(resolve => setTimeout(resolve, 20));
+      fs.appendFileSync(file,'end ');
+      export const data = {name:'testEvent',code:async()=>{}};`);
+    await Promise.all([bot.load(dir, true), bot.load(dir, true)]);
+    expect(fs.readFileSync(trace, "utf8")).toBe("start end start end ");
+    expect(bot.listenerCount("testEvent")).toBe(1);
+    await bot.destroy();
+  });
+
+  it("keeps unrelated directories intact on reload conflicts", async () => {
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    const a = makeTempDir(), b = makeTempDir();
+    writeCommand(a, "a.js", "alpha");
+    writeCommand(b, "b.js", "beta");
+    await bot.load(a);
+    await bot.load(b);
+    writeCommand(a, "a.js", "beta");
+    await expect(bot.load(a, true)).rejects.toThrow(/Duplicate/);
+    expect([...bot.loader.commands.normal.keys()]).toEqual(["alpha", "beta"]);
+    await bot.destroy();
+  });
   it("loads CJS and .mjs modules and ignores non-runtime files", async () => {
     const dir = makeTempDir();
     writeCommand(dir, "cjsCmd.js", "cjscmd", "CJS command");
@@ -164,6 +256,61 @@ describe("Loader loading, ESM, duplicates and reload", () => {
 });
 
 describe("Loader application commands and sync", () => {
+  it("serializes each enabled group once; rejects ambiguous names before sync", async () => {
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    const cmd = name => ({ data: new CommandBuilder({ name }), code: async () => {} });
+    const group = new GroupBuilder({ name: "admin", guildOnly: true, defaultMemberPermissions: 0n });
+    group.addCommand(cmd("add")).addCommand(cmd("remove"));
+    const spy = vi.spyOn(group, "toJSON");
+    bot.loader.commands.group = new Collection([["admin", { data: group }]]);
+    const [payload] = await bot.loader.buildApplicationCommands();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(payload.options.map(x => x.name)).toEqual(["add", "remove"]);
+    expect(payload.options[0]).toMatchObject({ dm_permission: false, default_member_permissions: "0" });
+    bot.loader.commands.normal = new Collection([["admin", cmd("admin")]]);
+    await expect(bot.loader.buildApplicationCommands()).rejects.toThrow(/Duplicate slash/);
+    bot.loader.commands.normal.clear();
+    group.addCommand(cmd("add"));
+    await expect(bot.loader.buildApplicationCommands()).rejects.toThrow(/Duplicate subcommand/);
+    group.allowSlash(false);
+    expect(await bot.loader.buildApplicationCommands()).toEqual([]);
+    await bot.destroy();
+  });
+
+  it("stops scheduling after a failed PUT and drains outstanding requests before rejecting", async () => {
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    bot.token = "fake";
+    bot.user = { id: "app" };
+    let complete = 0;
+    const put = vi.spyOn(bot.rest, "put").mockImplementation(async () => {
+      await new Promise(resolve => setImmediate(resolve));
+      complete++;
+    }).mockRejectedValueOnce(new Error("failed"));
+    await expect(bot.sync(["a", "b", "c", "d", "e", "f"])).rejects.toThrow("failed");
+    expect(put).toHaveBeenCalledTimes(4);
+    expect(complete).toBe(3);
+    await bot.destroy();
+  });
+
+  it("shares REST, deduplicates guilds and limits simultaneous requests", async () => {
+    const bot = new Gralonium({ intents: [], prefix: "!" });
+    expect(bot.loader.rest).toBe(bot.rest);
+    bot.token = "fake";
+    bot.user = { id: "app" };
+    let peak = 0, pending = 0;
+    const calls = new Set();
+    const put = vi.spyOn(bot.rest, "put").mockImplementation(async route => {
+      calls.add(route);
+      peak = Math.max(peak, ++pending);
+      await Promise.resolve();
+      pending--;
+    });
+    await bot.sync([...Array.from({ length: 50 }, (_, i) => String(i)), "9"]);
+    expect(put).toHaveBeenCalledTimes(50);
+    expect(calls.size).toBe(50);
+    expect(peak).toBe(4);
+    await bot.destroy();
+  });
   it("builds slash commands, groups, subcommands and context menus with a localizer", async () => {
     const bot = new Gralonium({ intents: [], prefix: "!", bindProcessHandlers: false });
     const localized = [];

@@ -29,13 +29,16 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "bench": "npm run build && node --expose-gc scripts/benchmark.cjs",
+    "pretest": "npm run build",
     "test": "vitest run",
+    "pretest:coverage": "npm run build",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "watch": "tsc -w -p tsconfig.json",
     "dev": "npm run watch",
     "clean": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\"",
-    "prepublishOnly": "npm test && npm run build"
+    "prepublishOnly": "npm run clean && npm test && npm run typecheck"
   },
   "keywords": [
     "discord.js",
@@ -56,9 +59,6 @@
   },
   "peerDependencies": {
     "discord.js": "^14.0.0"
-  },
-  "dependencies": {
-    "@sapphire/shapeshift": "^3.9.7"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.9",

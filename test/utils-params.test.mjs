@@ -71,6 +71,36 @@ describe("Utils ID parsing and lookups", () => {
     expect(await Utils.getUser("", bot)).toBeNull();
   });
 
+  it("does not treat API errors or matching display names as resolved IDs", async () => {
+    const guild = makeGuild({
+      members: [{ id: SNOWFLAKE_B, displayName: SNOWFLAKE_A, user: {} }],
+      channels: [{ id: SNOWFLAKE_B, name: SNOWFLAKE_A }],
+      roles: [{ id: SNOWFLAKE_B, name: SNOWFLAKE_A }],
+    });
+    for (const manager of [guild.members, guild.channels, guild.roles]) manager.fetch.mockRejectedValue(new Error("Not found"));
+    for (const [lookup, type, error] of [
+      [Utils.getMember, ApplicationCommandOptionType.User, Errors.InvalidParamMember],
+      [Utils.getRole, ApplicationCommandOptionType.Role, Errors.InvalidParamRole],
+      [Utils.getChannel, ApplicationCommandOptionType.Channel, Errors.InvalidParamChannel],
+    ]) {
+      expect(await lookup(SNOWFLAKE_A, { guild, force: true })).toBeNull();
+      await expect(Utils.transform(SNOWFLAKE_A, { name: "target", type }, { guild })).rejects.toBeInstanceOf(error);
+    }
+  });
+
+  it("only requests the explicitly mentioned kind and skips malformed IDs", async () => {
+    const guild = makeGuild();
+    const param = { name: "target", type: ApplicationCommandOptionType.Mentionable };
+    await expect(Utils.transform(`<@&${SNOWFLAKE_A}>`, param, { guild })).rejects.toBeInstanceOf(Errors.InvalidParam);
+    expect(guild.roles.fetch).toHaveBeenCalledTimes(1);
+    expect(guild.members.fetch).not.toHaveBeenCalled();
+    await expect(Utils.transform(`<@!${SNOWFLAKE_A}>`, param, { guild })).rejects.toBeInstanceOf(Errors.InvalidParam);
+    expect(guild.roles.fetch).toHaveBeenCalledTimes(1);
+    expect(guild.members.fetch).toHaveBeenCalledTimes(1);
+    expect(await Utils.getMember("<@123>", { guild, force: true })).toBeNull();
+    expect(guild.members.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("resolves mentions and raw snowflakes from cache", async () => {
     const member = { id: SNOWFLAKE_A, displayName: "Alice", user: { id: SNOWFLAKE_A, username: "alice" } };
     const channel = { id: SNOWFLAKE_B, name: "general", type: ChannelType.GuildText };

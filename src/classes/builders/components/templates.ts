@@ -1,5 +1,6 @@
 import type { ColorResolvable, ComponentsV2Builder, V2ButtonInput, V2FileInput, V2GalleryInput, V2SectionFieldRow } from "../ComponentsV2Builder";
 import { V2Text } from "./text.js";
+import { createBuilder } from "./state.js";
 import { generateCustomId } from "./helpers.js";
 export interface V2CardSectionConfig {
   heading?: string;
@@ -119,9 +120,6 @@ export interface V2ConfirmOptions {
   disabled?: boolean;
   outsideButtons?: Array<V2ButtonInput | false | null | undefined>;
 }
-function getBuilder() {
-  return require("../ComponentsV2Builder.js").ComponentsV2Builder;
-}
 
 function formatHeadingIfPlain(text: any, level: any = 3) {
   const str = String(text ?? "").trim();
@@ -142,8 +140,7 @@ function formatSubtextIfPlain(text: any) {
  * description, fields, extra sections, media gallery, files, footer, and action buttons.
  */
 function createCard(options: V2CardOptions = {}): ComponentsV2Builder {
-  const Builder = getBuilder();
-  const builder = new Builder({
+  const builder = createBuilder({
     color: options.color ?? options.accentColor,
     spoiler: options.spoiler,
     safeMentions: options.safeMentions,
@@ -203,7 +200,7 @@ function createCard(options: V2CardOptions = {}): ComponentsV2Builder {
     for (const sec of options.sections) {
       if (!sec) continue;
       if (Array.isArray(sec.rows) || Array.isArray(sec.fields)) {
-        builder.addSectionBlock(sec.heading || sec.title || "", sec.rows || sec.fields, {
+        builder.addSectionBlock(sec.heading || sec.title || "", sec.rows ?? sec.fields ?? [], {
           separator: sec.separator !== undefined ? sec.separator : true,
           omitIfEmpty: sec.omitIfEmpty !== false,
           fallback: sec.fallback,
@@ -263,8 +260,7 @@ function createCard(options: V2CardOptions = {}): ComponentsV2Builder {
  * Builds an agnostic media/image showcase card with optional links and footer.
  */
 function createImageView(options: V2ImageViewOptions = {}): ComponentsV2Builder {
-  const Builder = getBuilder();
-  const builder = new Builder({
+  const builder = createBuilder({
     color: options.color ?? options.accentColor,
     spoiler: options.spoiler,
     safeMentions: options.safeMentions,
@@ -294,7 +290,7 @@ function createImageView(options: V2ImageViewOptions = {}): ComponentsV2Builder 
     });
   }
 
-  const buttons = [];
+  const buttons: NonNullable<V2ImageViewOptions["buttons"]> = [];
   if (Array.isArray(options.links)) {
     for (const link of options.links) {
       if (!link?.url) continue;
@@ -332,8 +328,7 @@ function createImageView(options: V2ImageViewOptions = {}): ComponentsV2Builder 
  * Builds an agnostic structured list card with page metadata and optional buttons.
  */
 function createList<T = unknown>(options: V2ListOptions<T> = {}): ComponentsV2Builder {
-  const Builder = getBuilder();
-  const builder = new Builder({
+  const builder = createBuilder({
     color: options.color ?? options.accentColor,
     spoiler: options.spoiler,
     safeMentions: options.safeMentions,
@@ -415,11 +410,10 @@ function createList<T = unknown>(options: V2ListOptions<T> = {}): ComponentsV2Bu
  * and an options object `{ title, message, description, confirmId, cancelId, ... }`.
  */
 function createConfirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?: string, title: string = "Confirmation Required", message: string = "Are you sure you want to proceed? This action cannot be undone."): ComponentsV2Builder {
-  const Builder = getBuilder();
 
   if (confirmIdOrOptions && typeof confirmIdOrOptions === "object") {
     const opts = confirmIdOrOptions;
-    const builder = new Builder({
+    const builder = createBuilder({
       color: opts.color ?? opts.accentColor,
       spoiler: opts.spoiler,
       safeMentions: opts.safeMentions,
@@ -459,7 +453,7 @@ function createConfirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?:
     return builder;
   }
 
-  return new Builder()
+  return createBuilder()
     .addText(`## ${title}`)
     .addText(message)
     .addSeparator("small")
@@ -473,8 +467,7 @@ function createConfirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?:
  * Legacy helper: creates a ticket creation prompt with a select menu.
  */
 function createTicketMenu(customId: string, title: string = "Support Tickets", description: string = "Select the category that best matches your issue."): { builder: ComponentsV2Builder; select: ReturnType<ComponentsV2Builder["addSelectMenu"]>; } {
-  const Builder = getBuilder();
-  const builder = new Builder().addText(`# ${title}`).addText(description).addSeparator("small");
+  const builder = createBuilder().addText(`# ${title}`).addText(description).addSeparator("small");
   const select = builder.addSelectMenu(customId, "Select a ticket category");
   return { builder, select };
 }
@@ -483,8 +476,7 @@ function createTicketMenu(customId: string, title: string = "Support Tickets", d
  * Legacy helper: creates a subscription plan selector menu.
  */
 function createPlanSelector(customId: string, title: string = "Select Your Plan", description: string = "Choose a subscription tier below."): { builder: ComponentsV2Builder; select: ReturnType<ComponentsV2Builder["addSelectMenu"]>; } {
-  const Builder = getBuilder();
-  const builder = new Builder().addText(`# ${title}`).addText(description).addSeparator("small");
+  const builder = createBuilder().addText(`# ${title}`).addText(description).addSeparator("small");
   const select = builder.addSelectMenu(customId, "Choose a plan");
   return { builder, select };
 }
@@ -493,8 +485,7 @@ function createPlanSelector(customId: string, title: string = "Select Your Plan"
  * Legacy helper: creates a role selection menu.
  */
 function createRoleMenu(customId: string, title: string = "Self-Assignable Roles", description: string = "Pick roles from the dropdown below."): { builder: ComponentsV2Builder; select: ReturnType<ComponentsV2Builder["addSelectMenu"]>; } {
-  const Builder = getBuilder();
-  const builder = new Builder().addText(`# ${title}`).addText(description).addSeparator("small");
+  const builder = createBuilder().addText(`# ${title}`).addText(description).addSeparator("small");
   const select = builder.addSelectMenu(customId, "Select roles");
   return { builder, select };
 }

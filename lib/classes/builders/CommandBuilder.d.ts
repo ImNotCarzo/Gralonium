@@ -25,7 +25,7 @@ export interface CommandDataBuilder {
     description_localizations?: LocalizationMap;
 }
 declare function validateDefaultMemberPermissions(permissions: unknown): string | null | undefined;
-declare function validatePermissionList(permissions: any): string[];
+declare function validatePermissionList(permissions: unknown): string[];
 /**
  * Normalizes a localization map for Discord command/option names (max 32 chars).
  */

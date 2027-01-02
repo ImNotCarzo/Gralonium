@@ -1,11 +1,10 @@
-import { ClientOptions, CommandInteraction, Message, Snowflake } from "discord.js";
+import { Client, ClientOptions, CommandInteraction, Message, Snowflake } from "discord.js";
 import { Context } from "./Context.js";
 import { CommandLocalizer, Loader, Plugin } from "./Loader.js";
 import { HelpCommand, HelpCommandOptions } from "./HelpCommand.js";
 import { CooldownStore, Cooldowns } from "./Cooldowns.js";
 import type { V2AdaptiveConfigureOptions } from "./views/V2Adaptive.js";
 import { V2PersistentRouter, V2PersistentRouterOptions } from "./views/V2PersistentRouter.js";
-import * as discord_js_1 from "discord.js";
 export interface GraloniumRestrictions {
     userIDs: Set<Snowflake>;
     guildIDs: Set<Snowflake>;
@@ -34,7 +33,7 @@ export interface GraloniumOptions extends ClientOptions {
     cooldownSweepThreshold?: number;
     v2Adaptive?: V2AdaptiveConfigureOptions;
 }
-declare class Gralonium extends discord_js_1.Client {
+declare class Gralonium extends Client {
     #private;
     cooldowns: Cooldowns;
     loader: Loader;

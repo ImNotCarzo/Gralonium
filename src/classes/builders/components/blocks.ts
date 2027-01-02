@@ -7,7 +7,7 @@ import * as serializer_js_1 from "./serializer.js";
 import * as interactions_js_1 from "./interactions.js";
 import * as text_js_1 from "./text.js";
 import * as path_1 from "path";
-import { ComponentsV2Builder } from "../ComponentsV2Builder.js";
+import { createBuilder } from "./state.js";
 import type { V2BuilderState } from "./state.js";
 import type {
   ColorResolvable,
@@ -363,7 +363,7 @@ export function addCollapsible(
   }
 
   const subBuilderFactory = () => {
-    const sub = new ComponentsV2Builder({
+    const sub = createBuilder({
       safeMentions: state.defaultSafeMentions,
       disallowCollapsible: true,
     });

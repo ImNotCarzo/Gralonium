@@ -1,7 +1,7 @@
-import { Context } from "./Context.js";
-import { ChannelType, PermissionsString } from "discord.js";
+import type { Context } from "./Context.js";
+import { ChannelType, type PermissionsString } from "discord.js";
 import { Bucket } from "./Cooldowns.js";
-import { AsyncFunction } from "./Loader.js";
+import type { AsyncFunction } from "./Loader.js";
 declare function isGuild(ctx: Context): boolean;
 declare function isInChannelType(...types: ChannelType[]): (ctx: Context) => boolean;
 declare function isNSFW(ctx: Context): boolean;

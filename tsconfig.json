@@ -9,7 +9,7 @@
     "importHelpers": false,
     "outDir": "lib",
     "rootDir": "src",
-    "esModuleInterop": true,
+    "esModuleInterop": false,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },

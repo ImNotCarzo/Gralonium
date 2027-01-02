@@ -1,10 +1,10 @@
-import { Command, Types } from "../classes/Loader.js";
+import type { Command, Types } from "./Loader.js";
 import { Context } from "./Context.js";
 import { Gralonium } from "./Client.js";
 import * as DJS from "discord.js";
 declare class Utils {
     #private;
-    static noop(n?: null): null;
+    static noop(_reason?: unknown): null;
     static getMember(query: string, options: {
         guild: DJS.Guild;
         force: boolean;

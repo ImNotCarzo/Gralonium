@@ -5,7 +5,7 @@ import * as StyleMapper_js_1 from "./components/StyleMapper.js";
 import { V2MenuActionItemBuilder, V2MenuActionItemStyle, V2OverflowMenuBuilder, V2OverflowMenuGroupBuilder, OverflowMenuProxy, type V2OverflowMenuOptions } from "./components/overflow.js";
 import { CollapsibleProxy, V2CollapsibleBuilder, V2CollapsibleItemBuilder, type V2CollapsibleItemOptions } from "./components/collapsible.js";
 import type { V2LintOptions, V2LintResult } from "./components/linter";
-import type { V2CardOptions, V2ImageViewOptions, V2ListOptions } from "./components/templates";
+import type { V2CardOptions, V2ConfirmOptions, V2ImageViewOptions, V2ListOptions } from "./components/templates";
 import { V2Text } from "./components/text";
 import type { Context, ContextSendOptions } from "../Context";
 import type { ButtonStyleResolvable, ColorResolvable, ComponentsV2BuilderOptions, SeparatorSpacingResolvable, TopLevelV2Component, V2AttachmentOptions, V2BuildOptions, V2BuiltPayload, V2ButtonObjectOptions, V2FieldsOptions, V2FileOptions, V2GalleryInput, V2GalleryOptions, V2OverflowRowOptions, V2OverflowSectionOptions, V2PayloadOptions, V2QuoteOptions, V2RowElementInput, V2SectionBlockOptions, V2SectionOptions, V2SelectMenuConfig, V2SmartTextOptions, V2TextOptions } from "./components/types.js";
@@ -248,8 +248,8 @@ declare class ComponentsV2Builder {
     static card(options?: V2CardOptions): ComponentsV2Builder;
     static imageView(options?: V2ImageViewOptions): ComponentsV2Builder;
     static list<T = unknown>(options?: V2ListOptions<T>): ComponentsV2Builder;
-    static confirm(confirmIdOrOptions: string, cancelId?: string, title?: string, message?: string): ComponentsV2Builder;
-    static createConfirm(confirmIdOrOptions: string, cancelId?: string, title?: string, message?: string): ComponentsV2Builder;
+    static confirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?: string, title?: string, message?: string): ComponentsV2Builder;
+    static createConfirm(confirmIdOrOptions: string | V2ConfirmOptions, cancelId?: string, title?: string, message?: string): ComponentsV2Builder;
     static createTicketMenu(customId: string, title?: string, description?: string): {
         builder: ComponentsV2Builder;
         select: SelectMenuProxy;

@@ -106,7 +106,7 @@ export interface V2SectionOptions extends V2TextOptions {
   thumbnailDescription?: string;
   thumbnailSpoiler?: boolean;
   thumbnailSize?: ThumbnailSizeInput;
-  button?: ButtonBuilder | V2ButtonObjectOptions;
+  button?: V2ButtonInput;
   overflow?: V2OverflowMenuBuilder | V2OverflowMenuOptions | ((menu: OverflowMenuProxy) => unknown) | { toJSON(): any };
   overflowFallback?: "select" | "buttons" | "none" | false | OverflowMenuFallbackOptions;
   overflowPlaceholder?: string;

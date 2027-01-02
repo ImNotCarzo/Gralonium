@@ -1,4 +1,7 @@
 import type { ContainerBuilder } from "discord.js";
+import type { ComponentsV2Builder } from "../ComponentsV2Builder.js";
+export declare function initBuilderClass(ctor: typeof ComponentsV2Builder): void;
+export declare function createBuilder(...args: ConstructorParameters<typeof ComponentsV2Builder>): ComponentsV2Builder;
 /**
  * Internal container descriptor tracked by the builder until serialization.
  */

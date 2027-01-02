@@ -187,6 +187,9 @@ describe("ComponentsV2Builder", () => {
     });
     expect(card.toJSON()[0].accent_color).toBe(0x5865f2);
 
+    const header = ComponentsV2Builder.card({ title: "Info", headerButton: ["Details", "more", "primary", undefined, { disabled: true }] });
+    expect(header.toJSON()[0].components[0].accessory).toMatchObject({ label: "Details", custom_id: "more", style: ButtonStyle.Primary, disabled: true });
+
     const imgView = ComponentsV2Builder.imageView({
       title: "Banner",
       image: "https://example.com/banner.png",

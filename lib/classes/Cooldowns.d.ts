@@ -1,4 +1,4 @@
-import { Gralonium } from "./Client.js";
+import type { Gralonium } from "./Client.js";
 import { Collection } from "discord.js";
 export declare enum Bucket {
     Member = "MEMBER",
@@ -65,6 +65,8 @@ declare class Cooldowns {
     sweep(now?: number): number;
     getCooldownSource(command: string, id: string, bucket: Bucket): Promise<number | undefined>;
     setCooldownSource(command: string, id: string, bucket: Bucket, time: number): Promise<void>;
+    /** Check and reserve one bucket within this instance. Independent keys never wait on each other. */
+    acquire(command: string, id: string, time: number, bucket: Bucket): Promise<number>;
     check(command: string, id: string, cooldown: number, bucket: Bucket): Promise<{
         command: string;
         id: string;

@@ -2,6 +2,16 @@
 
 All notable changes to Gralonium are documented in this file.
 
+## [Unreleased]
+
+- Removed the duplicate Shapeshift runtime dependency and unnecessary CommonJS interop wrappers. Permission validation retains bitfield conversion and list copying; invalid inputs now raise `TypeError`.
+- Reduced per-message work, cache scans, slash lookup cost and V2 pagination allocations. Preserved quoted arguments and literal `#ER_BREAK_LINE#` text.
+- Failed member, role and channel fetches return `null`, not an error object. Explicit IDs take priority over numeric display names, and mentions only request the specified target kind for mentionable parameters.
+- Amortized cooldown cleanup and serialized competing claims within a client. Shared the Discord REST manager, capped guild sync concurrency and cleaned up login and view listeners.
+- Split loader discovery, application command serialization, prefix and interaction routing into dedicated modules. Validate before replacing active registrations and queue overlapping reloads. Support direct CommonJS and default ESM command exports.
+- Removed four circular runtime dependencies. V2 section buttons now accept the same tuple format as rows, and the TypeScript signature for confirmation prompts includes object options.
+- Tests now rebuild `lib/`. Added offline `npm run bench` and regression tests for lifecycle, routing, cooldowns, pagination and reloads.
+
 ## [0.7.0] - 2026-10-08
 
 ### Added
